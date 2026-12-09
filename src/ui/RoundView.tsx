@@ -46,7 +46,6 @@ export function RoundView({ round, dispatch }: { round: RoundState; dispatch: (a
                     disabled={disabled}
                     playable={isTop && canPlay && rules.highlightValid}
                     style={{ top: `calc(${j} * ${OVERLAP})`, zIndex: j, position: 'absolute' }}
-                    onClick={isTop && canPlay ? () => dispatch({ type: 'PLAY_COLUMN', column: i }) : undefined}
                   />
                 );
               })}

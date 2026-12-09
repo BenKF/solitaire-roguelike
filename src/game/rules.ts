@@ -19,6 +19,9 @@ export interface RoundRules {
   drawCount: number;
   luckySeven: boolean;
   targetScore: number;
+  /** win bonus (£) and whether this is a mini-boss round (relic reward) */
+  winBonus: number;
+  miniboss: boolean;
   /** index of a fully-disabled / blind column for UI hints */
   disabledColumn: number | null;
   blindColumn: number | null;
@@ -98,6 +101,8 @@ export function computeRoundRules(run: RunRulesInput, node: MapNode): RoundRules
     maxComboLength: has('short-fuse') ? BALANCE.shortFuseMaxCombo : null,
     drawCount: mod === 'double-down' ? 2 : 1,
     luckySeven: has('lucky-seven'),
+    winBonus: node.type === 'miniboss' ? BALANCE.minibossWinBonus : node.type === 'boss' ? BALANCE.bossWinBonus : BALANCE.roundWinBonus,
+    miniboss: node.type === 'miniboss',
     targetScore: targetFor(node.globalIndex, node.type === 'round' ? 'round' : node.type === 'miniboss' ? 'miniboss' : 'boss', node.bossId),
     disabledColumn,
     blindColumn,

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { newRun, reducer, cloneRun, type RunState } from './run';
 import { findNode } from './map';
+import { RELIC_BY_ID } from './relics';
 
 function runWithEvent(eventId: string): RunState {
   const run = newRun(42);
@@ -51,5 +52,89 @@ describe('event flow', () => {
     run = reducer(cloneRun(run), { type: 'EVENT_CHOICE', choiceId: 'relic' });
     expect(run.lives).toBe(lives + 1);
     expect(run.event?.message).toBeTruthy();
+  });
+});
+
+function runOnNode(mutate: (n: ReturnType<typeof findNode>) => void): RunState {
+  let run = newRun(42);
+  const node = run.map.floors[0][0];
+  mutate(node);
+  run.phase = 'map';
+  run = reducer(cloneRun(run), { type: 'SELECT_NODE', nodeId: node.id });
+  if (run.phase === 'nodePreview') run = reducer(cloneRun(run), { type: 'ENTER_NODE' });
+  return run;
+}
+
+/** Force the round to an immediate win/loss and settle it. */
+function settle(run: RunState, score: number): RunState {
+  run.round!.roundScore = score;
+  run.round!.columns = run.round!.columns.map(() => []);
+  return reducer(cloneRun(run), { type: 'PLAY_COLUMN', column: 0 });
+}
+
+describe('mini-boss rewards', () => {
+  function winMiniboss(): RunState {
+    let run = runOnNode(n => {
+      n!.type = 'miniboss';
+      n!.bossId = 'mist';
+      n!.modifier = 'mist';
+    });
+    run = settle(run, 99999);
+    return reducer(cloneRun(run), { type: 'CONTINUE_RESULT' });
+  }
+
+  it('mini-boss win: +£25, result → relicReward with 3 eligible relics → claim → shop', () => {
+    let run = runOnNode(n => { n!.type = 'miniboss'; n!.bossId = 'mist'; n!.modifier = 'mist'; });
+    run = settle(run, 99999);
+    expect(run.phase).toBe('result');
+    expect(run.result!.success).toBe(true);
+    expect(run.result!.reward).toBe(run.result!.stockLeft * 2 + 25);
+    run = reducer(cloneRun(run), { type: 'CONTINUE_RESULT' });
+    expect(run.phase).toBe('relicReward');
+    expect(run.relicOffers.length).toBe(3);
+    expect(new Set(run.relicOffers).size).toBe(3);
+    for (const id of run.relicOffers) {
+      expect(RELIC_BY_ID[id].rarity).not.toBe('bad');
+      expect(run.relics).not.toContain(id);
+    }
+    const pick = run.relicOffers[0];
+    run = reducer(cloneRun(run), { type: 'CLAIM_RELIC', relicId: pick });
+    expect(run.phase).toBe('shop');
+    expect(run.relics).toContain(pick);
+    expect(run.relicOffers).toEqual([]);
+  });
+
+  it('skip → shop with no relic added', () => {
+    let run = winMiniboss();
+    expect(run.phase).toBe('relicReward');
+    const before = run.relics.length;
+    run = reducer(cloneRun(run), { type: 'SKIP_RELIC' });
+    expect(run.phase).toBe('shop');
+    expect(run.relics.length).toBe(before);
+  });
+
+  it('mini-boss loss → no relicReward phase', () => {
+    let run = runOnNode(n => { n!.type = 'miniboss'; n!.bossId = 'mist'; n!.modifier = 'mist'; });
+    run = settle(run, 0);
+    expect(run.result!.success).toBe(false);
+    run = reducer(cloneRun(run), { type: 'CONTINUE_RESULT' });
+    expect(run.phase).toBe('shop');
+    expect(run.relicOffers).toEqual([]);
+  });
+
+  it('normal round win gives £10 bonus and no relicReward', () => {
+    let run = runOnNode(() => {});
+    run = settle(run, 99999);
+    expect(run.result!.reward).toBe(run.result!.stockLeft * 2 + 10);
+    run = reducer(cloneRun(run), { type: 'CONTINUE_RESULT' });
+    expect(run.phase).toBe('shop');
+  });
+
+  it('boss win gives £50 bonus and no relicReward', () => {
+    let run = runOnNode(n => { n!.type = 'boss'; n!.bossId = 'fog'; n!.modifier = 'fog'; });
+    run = settle(run, 99999);
+    expect(run.result!.reward).toBe(run.result!.stockLeft * 2 + 50);
+    run = reducer(cloneRun(run), { type: 'CONTINUE_RESULT' });
+    expect(run.phase).toBe('shop');
   });
 });

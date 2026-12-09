@@ -18,12 +18,14 @@ const problems = [];
 
 async function shot(page, name) {
   await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: false });
-  const overflow = await page.evaluate(() =>
-    document.documentElement.scrollWidth > window.innerWidth + 1
-      ? { scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }
-      : null);
-  if (overflow) problems.push(`${name}: horizontal overflow ${JSON.stringify(overflow)}`);
-  console.log('shot', name, overflow ? `OVERFLOW ${overflow.scrollWidth}>${overflow.innerWidth}` : 'ok');
+  const overflow = await page.evaluate(() => {
+    const d = document.documentElement;
+    const x = d.scrollWidth > window.innerWidth + 1 ? `${d.scrollWidth}>${window.innerWidth}w` : null;
+    const y = d.scrollHeight > window.innerHeight + 1 ? `${d.scrollHeight}>${window.innerHeight}h` : null;
+    return x || y ? { x, y } : null;
+  });
+  if (overflow) problems.push(`${name}: page overflow ${JSON.stringify(overflow)}`);
+  console.log('shot', name, overflow ? `OVERFLOW ${JSON.stringify(overflow)}` : 'ok');
 }
 
 async function newRun(page, extra = '') {
@@ -139,6 +141,25 @@ for (const vp of VIEWPORTS) {
   await page.getByRole('button', { name: /take a random bad relic/i }).click();
   await shot(page, `${vp.name}-event-outcome`);
   await page.getByRole('button', { name: 'Continue' }).click();
+
+  // relicReward: craft a save mid-reward-flow and reload into it
+  await page.evaluate(() => {
+    const save = JSON.parse(localStorage.getItem('solitaire-roguelike-save-v1'));
+    const mb = save.map.floors.flat().find(n => n.type === 'miniboss')
+      ?? save.map.floors[1][0];
+    mb.type = 'miniboss'; mb.bossId = 'mist'; mb.modifier = 'mist'; mb.cleared = true;
+    save.phase = 'relicReward';
+    save.relicOffers = ['lantern', 'mirror', 'lucky-seven'];
+    save.result = { score: 1200, target: 750, success: true, stockLeft: 5, reward: 35, winBonus: 25, miniboss: true };
+    save.resultNodeId = mb.id;
+    save.round = null; save.event = null;
+    save.shop = { relics: [], cards: [], rerolls: 0 };
+    localStorage.setItem('solitaire-roguelike-save-v1', JSON.stringify(save));
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Continue Run' }).click();
+  await page.waitForFunction(() => window.__run.phase === 'relicReward');
+  await shot(page, `${vp.name}-relicReward`);
 
   // 6-column round via Extra Column relic (dev param)
   await newRun(page, '?relics=extra-column,lantern');

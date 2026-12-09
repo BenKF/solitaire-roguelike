@@ -20,7 +20,7 @@ export function ShopView({ run, dispatch, onShowRemove }: { run: RunState; dispa
             {s.sold
               ? <span>SOLD</span>
               : <button disabled={run.money < s.price} onClick={() => dispatch({ type: 'BUY_RELIC', index: i })}>
-                  <span className="price">£{s.price}</span>
+                  £{s.price}
                 </button>}
           </div>
         ))}
@@ -34,7 +34,7 @@ export function ShopView({ run, dispatch, onShowRemove }: { run: RunState; dispa
             {s.sold
               ? <span>SOLD</span>
               : <button disabled={run.money < s.price} onClick={() => dispatch({ type: 'BUY_CARD', index: i })}>
-                  <span className="price">£{s.price}</span>
+                  £{s.price}
                 </button>}
           </div>
         ))}

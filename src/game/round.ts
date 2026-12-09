@@ -23,6 +23,8 @@ export interface RoundResult {
   success: boolean;
   stockLeft: number;
   reward: number;
+  winBonus: number;
+  miniboss: boolean;
 }
 
 export function createRound(deck: Card[], rules: RoundRules, rng: Rng): RoundState {
@@ -184,14 +186,17 @@ export function isRoundOver(state: RoundState): boolean {
 
 export function finishRound(state: RoundState): RoundResult {
   const success = state.roundScore >= state.rules.targetScore;
+  const winBonus = state.rules.winBonus ?? BALANCE.roundWinBonus;
   const reward = state.stock.length * BALANCE.rewardPerStockCard
-    + (success ? BALANCE.roundWinBonus : 0);
+    + (success ? winBonus : 0);
   return {
     score: state.roundScore,
     target: state.rules.targetScore,
     success,
     stockLeft: state.stock.length,
     reward,
+    winBonus,
+    miniboss: !!state.rules.miniboss,
   };
 }
 

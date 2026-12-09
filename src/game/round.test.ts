@@ -23,6 +23,7 @@ function baseRules(over: Partial<RoundRules> = {}): RoundRules {
     cardMultBonus: (card) => (card.modifier === 'mult2' ? 2 : 0),
     cardPointBonus: (card) => (card.modifier === 'points10' ? 10 : 0),
     maxComboLength: null, drawCount: 1, luckySeven: false, targetScore: 0,
+    winBonus: BALANCE.roundWinBonus, miniboss: false,
     disabledColumn: null, blindColumn: null,
     ...over,
   };

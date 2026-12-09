@@ -26,7 +26,7 @@ export function DeckModal({ deck, title = 'Your Deck', removable, onRemove, onCl
         <div className="deck-grid">
           {groups.map(g => (
             <div className="suit-group" key={g.suit}>
-              <h4>{g.suit === 'joker' ? '★ Jokers' : `${SUIT_SYMBOL[g.suit]} ${g.suit}`}</h4>
+              <h4>{g.suit === 'joker' ? '★ Jokers' : `${SUIT_SYMBOL[g.suit]} ${g.suit[0].toUpperCase()}${g.suit.slice(1)}`}</h4>
               <div className="suit-cards">
                 {g.cards.map(card => (
                   <div key={card.id} onClick={removable ? () => onRemove?.(card.id) : undefined}

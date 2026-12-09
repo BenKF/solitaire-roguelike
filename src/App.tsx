@@ -9,6 +9,7 @@ import { ShopView } from './ui/ShopView';
 import { EventView } from './ui/EventView';
 import { DeckModal } from './ui/DeckModal';
 import { BALANCE } from './game/balance';
+import { RELIC_BY_ID } from './game/relics';
 
 const SAVE_KEY = 'solitaire-roguelike-save-v1';
 
@@ -105,6 +106,31 @@ export default function App() {
       {run.phase === 'map' && <MapView map={run.map} visited={run.visited} dispatch={dispatch} />}
       {run.phase === 'round' && run.round && <RoundView round={run.round} dispatch={dispatch} />}
       {run.phase === 'event' && run.event && <EventView run={run} dispatch={dispatch} />}
+      {run.phase === 'relicReward' && (
+        <div className="screen">
+          <div className="panel" style={{ textAlign: 'center' }}>
+            <h2 style={{ color: 'var(--gold)', marginTop: 0 }}>Mini-boss defeated!</h2>
+            <p>Choose one relic as your spoils:</p>
+            <div className="shop-grid">
+              {run.relicOffers.map(id => {
+                const r = RELIC_BY_ID[id];
+                return (
+                  <div className="shop-item" key={id}>
+                    <div className="relic-icon">{r.icon}</div>
+                    <b>{r.name}</b>
+                    <div style={{ fontSize: 12, color: '#c9a94e' }}>{r.rarity}</div>
+                    <div className="desc">{r.description}</div>
+                    <button onClick={() => dispatch({ type: 'CLAIM_RELIC', relicId: id })}>Take</button>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="row">
+              <button className="secondary" onClick={() => dispatch({ type: 'SKIP_RELIC' })}>Skip</button>
+            </div>
+          </div>
+        </div>
+      )}
       {run.phase === 'shop' && run.shop && (
         <ShopView run={run} dispatch={dispatch} onShowRemove={() => dispatch({ type: 'OPEN_REMOVE' })} />
       )}
@@ -114,7 +140,12 @@ export default function App() {
             <div className="result-big">{run.result.success ? '★ Round Cleared ★' : 'Busted'}</div>
             <div className="stat-line"><span>Score</span><span>{run.result.score} / {run.result.target}</span></div>
             <div className="stat-line"><span>Stock left</span><span>{run.result.stockLeft} (+£{run.result.stockLeft * BALANCE.rewardPerStockCard})</span></div>
-            {run.result.success && <div className="stat-line"><span>Win bonus</span><span>+£{BALANCE.roundWinBonus}</span></div>}
+            {run.result.success && (
+              <div className="stat-line">
+                <span>{run.result.miniboss ? 'Mini-boss bonus' : run.result.winBonus === BALANCE.bossWinBonus ? 'Boss bonus' : 'Win bonus'}</span>
+                <span>+£{run.result.winBonus}</span>
+              </div>
+            )}
             {!run.result.success && <div className="stat-line"><span>Life lost</span><span>−1 ♥</span></div>}
             <div className="stat-line"><span>Total earned</span><span>£{run.result.reward}</span></div>
             <div className="row"><button onClick={() => dispatch({ type: 'CONTINUE_RESULT' })}>To the shop →</button></div>

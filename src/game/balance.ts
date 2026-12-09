@@ -8,6 +8,8 @@ export const BALANCE = {
   // rewards
   rewardPerStockCard: 2,
   roundWinBonus: 10,
+  minibossWinBonus: 25,
+  bossWinBonus: 50,
 
   // targets: target = round(base * growth^globalFloorIndex)
   targetBase: 750,      // see src/game/sim.test.ts for measured bot percentiles

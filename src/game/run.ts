@@ -1,7 +1,7 @@
 import { BALANCE } from './balance';
 import type { Card } from './types';
 import { standardDeck } from './cards';
-import { createRng, type Rng } from './rng';
+import { createRng, nextFloat, type Rng } from './rng';
 import {
   generateActMap, findNode, reachableNodes, chooseBosses, bossById,
   type ActMap, type MapNode,
@@ -13,10 +13,10 @@ import {
 } from './round';
 import { createShop, rerollShop, rerollCost, removeCost, type ShopState } from './shop';
 import { eventDefFor, randomRelicOfRarity, randomBadRelic, randomSwapRelic, rollTransmutation, rollRecolor } from './events';
-import { RELIC_BY_ID } from './relics';
+import { RELIC_BY_ID, RELICS } from './relics';
 
 export type Phase =
-  | 'map' | 'nodePreview' | 'round' | 'event' | 'result' | 'shop'
+  | 'map' | 'nodePreview' | 'round' | 'event' | 'result' | 'relicReward' | 'shop'
   | 'victory' | 'gameover';
 
 export interface EventSession {
@@ -52,6 +52,7 @@ export interface RunState {
   shop: ShopState | null;
   event: EventSession | null;
   previewNodeId: string | null;
+  relicOffers: string[];
   removingCard: boolean; // shop remove-picker open
   removeUses: number;
   bossRetry: boolean; // failed final boss → replay after shop
@@ -69,7 +70,7 @@ export function newRun(seed?: number): RunState {
     relics: [], money: BALANCE.startingMoney, lives: BALANCE.startingLives,
     act: 0, map, bosses, visited: [],
     phase: 'map', round: null, result: null, resultNodeId: null,
-    shop: null, event: null, previewNodeId: null,
+    shop: null, event: null, previewNodeId: null, relicOffers: [],
     removingCard: false, removeUses: 0, bossRetry: false,
     stats: { roundsPlayed: 0, roundsWon: 0, cardsPlayed: 0, bestCombo: 0, moneyEarned: 0 },
   };
@@ -83,6 +84,8 @@ export type Action =
   | { type: 'PLAY_COLUMN'; column: number }
   | { type: 'DRAW' }
   | { type: 'CONTINUE_RESULT' }
+  | { type: 'CLAIM_RELIC'; relicId: string }
+  | { type: 'SKIP_RELIC' }
   | { type: 'BUY_RELIC'; index: number }
   | { type: 'BUY_CARD'; index: number }
   | { type: 'OPEN_REMOVE' }
@@ -210,9 +213,38 @@ export function reducer(run: RunState, action: Action): RunState {
       return run;
     }
 
-    case 'CONTINUE_RESULT':
+    case 'CONTINUE_RESULT': {
       if (run.phase !== 'result') return run;
       run.shop = createShop(run.rng, run.relics);
+      const node = run.resultNodeId ? findNode(run.map, run.resultNodeId) : null;
+      if (node?.type === 'miniboss' && run.result?.success) {
+        const pool = RELICS.filter(r => r.rarity !== 'bad' && !run.relics.includes(r.id));
+        const offers: string[] = [];
+        while (offers.length < 3 && pool.length > 0) {
+          const i = Math.floor(nextFloat(run.rng) * pool.length);
+          offers.push(pool.splice(i, 1)[0].id);
+        }
+        if (offers.length > 0) {
+          run.relicOffers = offers;
+          run.phase = 'relicReward';
+          return run;
+        }
+      }
+      run.phase = 'shop';
+      return run;
+    }
+
+    case 'CLAIM_RELIC': {
+      if (run.phase !== 'relicReward' || !run.relicOffers.includes(action.relicId)) return run;
+      run.relics.push(action.relicId);
+      run.relicOffers = [];
+      run.phase = 'shop';
+      return run;
+    }
+
+    case 'SKIP_RELIC':
+      if (run.phase !== 'relicReward') return run;
+      run.relicOffers = [];
       run.phase = 'shop';
       return run;
 
