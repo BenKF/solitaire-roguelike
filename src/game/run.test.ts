@@ -130,11 +130,44 @@ describe('mini-boss rewards', () => {
     expect(run.phase).toBe('shop');
   });
 
-  it('boss win gives £50 bonus and no relicReward', () => {
+  it('boss win gives £10 bonus and a legendary relicReward', () => {
     let run = runOnNode(n => { n!.type = 'boss'; n!.bossId = 'fog'; n!.modifier = 'fog'; });
     run = settle(run, 99999);
-    expect(run.result!.reward).toBe(run.result!.stockLeft * 2 + 50);
+    expect(run.result!.reward).toBe(run.result!.stockLeft * 2 + 10);
     run = reducer(cloneRun(run), { type: 'CONTINUE_RESULT' });
+    expect(run.phase).toBe('relicReward');
+    expect(run.relicOffers.length).toBe(3);
+    for (const id of run.relicOffers) {
+      expect(RELIC_BY_ID[id].rarity).toBe('legendary');
+    }
+    const claimed = run.relicOffers[0];
+    run = reducer(cloneRun(run), { type: 'CLAIM_RELIC', relicId: claimed });
     expect(run.phase).toBe('shop');
+    expect(run.relics).toContain(claimed);
+  });
+});
+
+describe('relic state plumbing (A7/A8)', () => {
+  it('run and round carry relicState; status(ctx) reads it', () => {
+    let run = runOnNode(() => {});
+    expect(run.relicState).toEqual({});
+    expect(run.round!.relicState).toEqual({});
+    expect(run.round!.rng).toBeDefined();
+    // fake relic status reading run-level state
+    const fake = {
+      status: (ctx: { run: { relicState: Record<string, number> } }) => ({
+        counter: String(ctx.run.relicState['fake'] ?? 0),
+        spent: (ctx.run.relicState['fake'] ?? 0) > 0,
+      }),
+    };
+    expect(fake.status({ run: { relicState: {} } })).toEqual({ counter: '0', spent: false });
+    expect(fake.status({ run: { relicState: { fake: 1 } } })).toEqual({ counter: '1', spent: true });
+    // cloneRun preserves the new fields
+    run.relicState.phoenix = 1;
+    run.round!.relicState.echo = 3;
+    const c = cloneRun(run);
+    expect(c.relicState.phoenix).toBe(1);
+    expect(c.round!.relicState.echo).toBe(3);
+    expect(c.round!.rng.state).toBe(run.round!.rng.state);
   });
 });

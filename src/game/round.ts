@@ -1,8 +1,9 @@
 import type { Card } from './types';
-import type { Rng } from './rng';
+import { createRng, nextFloat, nextInt, type Rng } from './rng';
 import { shuffle } from './rng';
 import { BALANCE } from './balance';
 import type { RoundRules } from './rules';
+import { makeJoker, makePlainCard } from './cards';
 
 export interface RoundState {
   /** columns[i] bottom→top; last element is the top (playable) card */
@@ -15,9 +16,32 @@ export interface RoundState {
   lastBanked: number;
   over: boolean;
   rules: RoundRules;
+  /** round-level seeded rng (relic effects etc.) — never Math.random */
+  rng: Rng;
+  /** per-round relic counters/state */
+  relicState: Record<string, number>;
+  /** cards from banked combos, in order */
+  spent: Card[];
+  bankedCombos: { cards: number; score: number }[];
+  /** columnsCleared[i] = column i has been emptied at least once */
+  columnsCleared: boolean[];
+  drawsMade: number;
+  cardsPlayed: number;
+  /** round-level £ from card/relic effects; added to the reward */
+  moneyEarned: number;
+  /** heavy deck: card ids that render face-down until they reach the top */
+  hiddenCardIds: number[];
+  /** draw-pile size right after the deal (dealer phase thresholds) */
+  startingStock: number;
+  phaseIndex: number;
+  /** Leap consumable: next combo addition may be ±2 */
+  leapActive: boolean;
+  /** transient UI flash ("Coin!", "Phase 2/3: …") — cleared by the UI */
+  flash: string | null;
 }
 
 export interface RoundResult {
+  phoenixSaved?: boolean;
   score: number;
   target: number;
   success: boolean;
@@ -29,71 +53,206 @@ export interface RoundResult {
 
 export function createRound(deck: Card[], rules: RoundRules, rng: Rng): RoundState {
   const shuffled = shuffle(rng, [...deck]);
-  const dealt = Math.floor(shuffled.length / 2);
+  // stockDelta moves cards between columns and the draw pile
+  const baseDealt = Math.floor(shuffled.length / 2);
+  const dealCount = Math.max(rules.columns, baseDealt - rules.stockDelta);
   const columns: Card[][] = Array.from({ length: rules.columns }, () => []);
-  for (let i = 0; i < dealt; i++) {
+  for (let i = 0; i < dealCount; i++) {
     columns[i % rules.columns].push(shuffled[i]);
   }
-  const stock = shuffled.slice(dealt).reverse(); // stock[0] = top
+  let stock = shuffled.slice(dealCount).reverse(); // stock[0] = top
   const state: RoundState = {
     columns, stock, combo: [], discard: [],
     roundScore: 0, lastBanked: 0, over: false, rules,
+    rng: createRng(nextInt(rng, 0, 0xffffffff)),
+    relicState: {},
+    spent: [],
+    bankedCombos: [],
+    columnsCleared: new Array(rules.columns).fill(false),
+    drawsMade: 0,
+    cardsPlayed: 0,
+    moneyEarned: 0,
+    hiddenCardIds: [],
+    startingStock: stock.length,
+    phaseIndex: 0,
+    leapActive: false,
+    flash: rules.phaseLabel ?? null,
   };
+  // Heavy Deck: 2 random non-top cards per column stay face-down until top
+  if (rules.heavyDeck) {
+    for (const col of columns) {
+      const buried = col.length - 1;
+      const picks = new Set<number>();
+      while (picks.size < Math.min(BALANCE.heavyDeckHiddenPerColumn, buried)) {
+        picks.add(nextInt(state.rng, 0, buried - 1));
+      }
+      for (const p of picks) state.hiddenCardIds.push(col[p].id);
+    }
+  }
   autoDraw(state);
+  if (rules.stockCap !== null && state.stock.length > rules.stockCap) {
+    state.stock = state.stock.slice(0, rules.stockCap); // extras set aside
+  }
+  state.startingStock = state.stock.length;
   return state;
 }
 
-function drawCards(state: RoundState) {
+function drawCards(state: RoundState, joinCombo: boolean) {
   const n = state.rules.drawCount;
   const drawn: Card[] = [];
   for (let i = 0; i < n && state.stock.length > 0; i++) {
     drawn.push(state.stock.shift()!);
   }
   for (let i = 0; i < drawn.length; i++) {
-    if (i === drawn.length - 1) state.combo = [drawn[i]];
-    else state.discard.push(drawn[i]);
+    const last = i === drawn.length - 1;
+    if (last) {
+      if (joinCombo) applyComboCard(state, drawn[i]);
+      else state.combo = [drawn[i]];
+    } else {
+      state.discard.push(drawn[i]);
+    }
   }
 }
 
 function autoDraw(state: RoundState) {
-  drawCards(state);
+  drawCards(state, false);
+}
+
+// ---------------------------------------------------------------- scoring
+
+/** longest strictly-monotonic (±1, wrapping) run length ending at the combo's tail */
+export function trailingStraightLen(combo: Card[]): number {
+  if (combo.length < 2) return combo.length;
+  let len = 1;
+  for (let i = combo.length - 1; i > 0; i--) {
+    const a = combo[i - 1], b = combo[i];
+    if (a.rank === 'joker' || b.rank === 'joker') { len++; continue; }
+    const d = Math.abs(a.rank - b.rank);
+    // same direction as the pair before? accept either direction, but must be ±1
+    if (d === 1 || d === 12) len++;
+    else break;
+  }
+  return len;
+}
+
+/** true if the combo contains `n` strictly-climbing-or-falling-by-1 cards in a row
+ *  (wrap counts, jokers fit anywhere). */
+function hasStraightRun(combo: Card[], n: number): boolean {
+  if (combo.length < n) return false;
+  for (let s = 0; s + n <= combo.length; s++) {
+    for (const dir of [1, -1] as const) {
+      let ok = true;
+      let expect: number | null = null;
+      for (let k = 0; k < n; k++) {
+        const card = combo[s + k];
+        if (card.rank === 'joker') { if (expect !== null) expect += dir; continue; }
+        const r = ((card.rank - 1) % 13 + 13) % 13 + 1;
+        if (expect === null) expect = r + dir;
+        else {
+          const want: number = ((expect - 1) % 13 + 13) % 13 + 1;
+          if (r !== want) { ok = false; break; }
+          expect = want + dir;
+        }
+      }
+      if (ok) return true;
+    }
+  }
+  return false;
+}
+
+/** maximal same-suit run info: {bonusRuns: total floor(len/3), trailingLen} */
+export function suitRunInfo(combo: Card[]): { bonus: number; trailing: number } {
+  let bonus = 0, runLen = 0, runSuit: Card['suit'] | null = null, trailing = 0;
+  for (const c of combo) {
+    const wild = c.modifier === 'wildsuit' || c.rank === 'joker';
+    if (runLen === 0) { runLen = 1; runSuit = wild ? null : c.suit; }
+    else if (wild || runSuit === null || c.suit === runSuit) {
+      runLen++;
+      if (!wild) runSuit = c.suit;
+    } else {
+      bonus += Math.floor(runLen / BALANCE.royalFlushRun);
+      runLen = 1; runSuit = c.suit;
+    }
+  }
+  bonus += Math.floor(runLen / BALANCE.royalFlushRun);
+  trailing = Math.min(runLen, BALANCE.royalFlushRun);
+  return { bonus, trailing };
+}
+
+export interface ComboBreakdown {
+  points: number;
+  mult: number;
+  score: number;
+  tags: string[];
+}
+
+/** Pure scoring per spec: Points×Mult with all modifiers; live scorebar shows this. */
+export function scoreCombo(state: RoundState, combo: Card[] = state.combo): ComboBreakdown {
+  const tags: string[] = [];
+  let points = 0;
+  let mult = combo.length + state.rules.flatMult;
+  combo.forEach((c, i) => {
+    points += state.rules.cardPoints(c) + state.rules.cardPointBonus(c);
+    mult += state.rules.cardMultBonus(c);
+    if (c.modifier === 'steel') {
+      points += BALANCE.steelBonusPerCardAfter * (combo.length - 1 - i);
+    }
+  });
+  if (state.rules.flatMult) tags.push('+1 Chip Stack');
+  if (state.rules.snowball && state.bankedCombos.length) {
+    const bonus = Math.floor(state.bankedCombos[state.bankedCombos.length - 1].cards / 2);
+    if (bonus) { mult += bonus; tags.push(`+${bonus} Snowball`); }
+  }
+  if (state.rules.royalFlush) {
+    const { bonus } = suitRunInfo(combo);
+    if (bonus) { mult += bonus * BALANCE.royalFlushMult; tags.push(`+${bonus * BALANCE.royalFlushMult} Royal Flush`); }
+  }
+  if (state.rules.loadedDice && !state.relicState.loadedDice) {
+    mult *= 2;
+    tags.push('×2 Loaded Dice');
+  }
+  let score = points * mult;
+  if (state.rules.straightShooter && hasStraightRun(combo, BALANCE.straightRun)) {
+    score *= 2;
+    tags.push('×2 Straight');
+  }
+  if (state.rules.minComboToScore && combo.length < state.rules.minComboToScore) {
+    score = 0;
+    tags.push(`needs ${state.rules.minComboToScore}+ cards`);
+  }
+  if (combo.length <= 1) score = 0;
+  return { points, mult, score, tags };
 }
 
 export function comboScore(state: RoundState, combo: Card[] = state.combo): number {
-  if (combo.length <= 1) return 0;
-  let points = 0;
-  let mult = combo.length;
-  for (const c of combo) {
-    points += state.rules.cardPoints(c) + state.rules.cardPointBonus(c);
-    mult += state.rules.cardMultBonus(c);
-  }
-  return points * mult;
+  return scoreCombo(state, combo).score;
 }
 
-export function comboBreakdown(state: RoundState): { points: number; mult: number; score: number } {
-  let points = 0;
-  let mult = state.combo.length;
-  for (const c of state.combo) {
-    points += state.rules.cardPoints(c) + state.rules.cardPointBonus(c);
-    mult += state.rules.cardMultBonus(c);
-  }
-  const score = state.combo.length <= 1 ? 0 : points * mult;
-  return { points, mult, score };
+export function comboBreakdown(state: RoundState): ComboBreakdown {
+  return scoreCombo(state);
 }
 
 export function bankCombo(state: RoundState) {
-  const s = comboScore(state);
+  const s = scoreCombo(state).score;
+  if (state.rules.loadedDice && state.combo.length >= 2) state.relicState.loadedDice = 1;
+  if (state.rules.spareChange && state.combo.length >= BALANCE.spareChangeMinCombo) {
+    state.moneyEarned += 1;
+  }
   state.roundScore += s;
   state.lastBanked = s;
+  state.bankedCombos.push({ cards: state.combo.length, score: s });
+  state.spent.push(...state.combo);
 }
 
-/** Ranks consecutive ±1; K(13)↔A(1) wraps; jokers are wild both ways. */
-export function cardsMatch(rules: RoundRules, a: Card, b: Card): boolean {
+// ---------------------------------------------------------------- matching
+
+export function cardsMatch(rules: RoundRules, a: Card, b: Card, leapActive = false): boolean {
   if (a.rank === 'joker' || b.rank === 'joker') return true;
   const ra = a.rank as number, rb = b.rank as number;
-  if (ra === rb) return rules.allowSameRank;
-  if (Math.abs(ra - rb) === 1) return true;
-  if (rules.wrapAround && Math.abs(ra - rb) === 12) return true;
+  const d = Math.min(Math.abs(ra - rb), rules.wrapAround ? 13 - Math.abs(ra - rb) : 99);
+  if (d === 1) return true;
+  if (d === 0) return rules.allowSameRank;
+  if (d === 2) return rules.matchTwo || a.modifier === 'bridge' || b.modifier === 'bridge' || leapActive;
   return false;
 }
 
@@ -107,7 +266,20 @@ export function isValidMove(state: RoundState, columnIndex: number): boolean {
   if (!col || col.length === 0) return false;
   const active = activeCard(state);
   if (!active) return false;
-  return cardsMatch(state.rules, active, col[col.length - 1]);
+  if (!cardsMatch(state.rules, active, col[col.length - 1], state.leapActive)) return false;
+  if (state.rules.stickyFingers && state.cardsPlayed === 0) {
+    return columnIndex === leftmostValid(state);
+  }
+  return true;
+}
+
+function leftmostValid(state: RoundState): number {
+  const active = activeCard(state);
+  for (let i = 0; i < state.columns.length; i++) {
+    const col = state.columns[i];
+    if (col.length && active && cardsMatch(state.rules, active, col[col.length - 1], state.leapActive)) return i;
+  }
+  return -1;
 }
 
 export function validMoves(state: RoundState): number[] {
@@ -118,61 +290,138 @@ export function validMoves(state: RoundState): number[] {
   return out;
 }
 
+// ---------------------------------------------------------------- internals
+
+/** The single path for a card leaving a column — fires first-clear hooks. */
+function takeFromColumn(state: RoundState, columnIndex: number): Card {
+  const card = state.columns[columnIndex].pop()!;
+  state.cardsPlayed += 1;
+  if (state.columns[columnIndex].length === 0 && !state.columnsCleared[columnIndex]) {
+    state.columnsCleared[columnIndex] = true;
+    if (state.rules.sweeper) state.moneyEarned += BALANCE.sweeperPerColumn;
+    if (state.rules.jokersWild) {
+      state.columns[columnIndex].push(makeJoker());
+      state.relicState.jokersWild = (state.relicState.jokersWild ?? 0) + 1;
+    } else if (state.rules.infiniteLoop && !state.relicState[`loop${columnIndex}`] && state.stock.length) {
+      state.relicState[`loop${columnIndex}`] = 1;
+      state.columns[columnIndex].push(state.stock.shift()!);
+    }
+  }
+  return card;
+}
+
+function onCardPlayed(state: RoundState, card: Card, columnIndex: number) {
+  if (card.modifier === 'gold') state.moneyEarned += BALANCE.goldCardMoney;
+  if (card.modifier === 'clock' && state.spent.length) {
+    const i = Math.floor(nextFloat(state.rng) * state.spent.length);
+    state.stock.unshift(state.spent.splice(i, 1)[0]);
+  }
+  if (state.rules.pitBoss && state.cardsPlayed % state.rules.pitBoss === 0 && state.stock.length) {
+    const c = nextInt(state.rng, 0, state.columns.length - 1);
+    state.columns[c].push(state.stock.shift()!);
+  }
+  void columnIndex;
+}
+
 function applyComboCard(state: RoundState, card: Card) {
   state.combo.push(card);
+  state.leapActive = false;
   if (state.rules.maxComboLength !== null && state.combo.length >= state.rules.maxComboLength) {
     bankCombo(state);
     state.combo = [card];
   }
 }
 
-function checkOver(state: RoundState) {
-  if (isRoundOver(state)) {
-    bankCombo(state);
-    state.over = true;
+/** Bottomless Deck: refill the stock once when it empties. */
+function maybeRefill(state: RoundState) {
+  if (state.stock.length === 0 && state.rules.bottomless && !state.relicState.bottomless) {
+    state.relicState.bottomless = 1;
+    for (let i = 0; i < BALANCE.bottomlessRefill; i++) state.stock.push(makePlainCard(state.rng));
   }
 }
 
-/**
- * Play the top card of a column.
- * Normal: joins the combo. Disabled: banks current combo (card excluded) and
- * becomes the start of a new combo. Lucky Seven: newly exposed top card of the
- * same column auto-joins (chaining on further 7s; disabled rule applies).
- */
+/** Dealer: swap rules when the stock passes a phase threshold. */
+function maybePhase(state: RoundState) {
+  const phases = state.rules.phases;
+  if (!phases || !state.rules.phaseTwists) return;
+  const fracs = BALANCE.dealerPhaseStockFractions;
+  while (state.phaseIndex + 1 < phases.length
+    && state.stock.length <= Math.floor(fracs[state.phaseIndex] * state.startingStock)) {
+    state.phaseIndex += 1;
+    const next = phases[state.phaseIndex];
+    const twists = state.rules.phaseTwists;
+    state.rules = { ...next, phases, phaseTwists: twists };
+    state.flash = `Phase ${state.phaseIndex + 1}/${phases.length}: ${twists![state.phaseIndex]}`;
+  }
+}
+
+/** End-of-round scoring: Echo → Cracked Mirror → Golden Ticket. Runs once. */
+export function applyEndOfRound(state: RoundState) {
+  if (state.over) return;
+  bankCombo(state);
+  const best = Math.max(0, ...state.bankedCombos.map(b => b.score));
+  if (state.rules.echo && best > 0) state.roundScore += best;
+  if (state.rules.crackedMirror && best > 0) state.roundScore -= Math.floor(best / 2);
+  if (state.rules.goldenTicket && state.columns.every(c => c.length === 0)) {
+    state.roundScore = Math.floor(state.roundScore * 1.5);
+  }
+  state.over = true;
+}
+
+function checkOver(state: RoundState) {
+  maybeRefill(state);
+  maybePhase(state);
+  if (isRoundOver(state)) applyEndOfRound(state);
+}
+
+// ---------------------------------------------------------------- actions
+
 export function playColumn(state: RoundState, columnIndex: number): boolean {
   if (!isValidMove(state, columnIndex)) return false;
-  const card = state.columns[columnIndex].pop()!;
+  const card = takeFromColumn(state, columnIndex);
+  onCardPlayed(state, card, columnIndex);
   if (state.rules.isDisabled(card, columnIndex)) {
     bankCombo(state);
     state.combo = [card];
   } else {
     applyComboCard(state, card);
   }
-  // Lucky Seven
   if (state.rules.luckySeven && card.rank === 7) {
-    let col = state.columns[columnIndex];
-    while (col.length > 0) {
-      const next = col[col.length - 1];
-      col.pop()!;
+    while (state.columns[columnIndex].length > 0) {
+      const next = takeFromColumn(state, columnIndex);
       if (state.rules.isDisabled(next, columnIndex)) {
         bankCombo(state);
         state.combo = [next];
         break;
       }
       applyComboCard(state, next);
+      onCardPlayed(state, next, columnIndex);
       if (next.rank !== 7) break;
-      col = state.columns[columnIndex];
     }
   }
   checkOver(state);
   return true;
 }
 
-/** Draw from the stock: bank combo, drawn card(s) start a new combo. */
 export function draw(state: RoundState): boolean {
+  maybeRefill(state);
   if (state.over || state.stock.length === 0) return false;
-  bankCombo(state);
-  drawCards(state);
+  let keepCombo = false;
+  if (state.rules.secondWind && !state.relicState.secondWind) {
+    keepCombo = true;
+    state.relicState.secondWind = 1;
+    state.flash = 'Second Wind!';
+  } else if (state.rules.gamblersCoin && nextFloat(state.rng) < BALANCE.gamblersCoinChance) {
+    keepCombo = true;
+    state.flash = 'Coin!';
+  }
+  if (!keepCombo) bankCombo(state);
+  state.drawsMade += 1;
+  drawCards(state, keepCombo);
+  if (state.rules.croupier && state.drawsMade % state.rules.croupier === 0 && state.stock.length) {
+    const c = nextInt(state.rng, 0, state.columns.length - 1);
+    state.columns[c].push(state.stock.shift()!);
+  }
   checkOver(state);
   return true;
 }
@@ -184,11 +433,24 @@ export function isRoundOver(state: RoundState): boolean {
   return false;
 }
 
-export function finishRound(state: RoundState): RoundResult {
+export function finishRound(state: RoundState, moneyHeld = 0): RoundResult {
+  if (!state.over && isRoundOver(state)) applyEndOfRound(state);
+  const perStock = state.rules.midas ? BALANCE.midasPerStockCard : BALANCE.rewardPerStockCard;
+  let reward = state.stock.length * perStock + state.moneyEarned;
+  if (state.rules.piggyBank) {
+    reward += Math.min(BALANCE.piggyBankMax, Math.floor(moneyHeld / BALANCE.piggyBankPer));
+  }
+  if (state.rules.practice) {
+    reward += Math.floor(state.roundScore / BALANCE.practiceScoreDivisor);
+    return {
+      score: state.roundScore, target: 0, success: true,
+      stockLeft: state.stock.length, reward,
+      winBonus: 0, miniboss: false,
+    };
+  }
   const success = state.roundScore >= state.rules.targetScore;
   const winBonus = state.rules.winBonus ?? BALANCE.roundWinBonus;
-  const reward = state.stock.length * BALANCE.rewardPerStockCard
-    + (success ? winBonus : 0);
+  reward += success ? winBonus : 0;
   return {
     score: state.roundScore,
     target: state.rules.targetScore,
@@ -200,8 +462,78 @@ export function finishRound(state: RoundState): RoundResult {
   };
 }
 
-/** How many top cards of a column are visible (face-up). */
 export function columnVisibleCount(state: RoundState, columnIndex: number): number {
   const depth = state.rules.visibleDepth[columnIndex];
   return Math.min(depth, state.columns[columnIndex].length);
+}
+
+export function isCardFaceDown(state: RoundState, card: Card, columnIndex: number, isTop: boolean): boolean {
+  if (isTop) return false;
+  const col = state.columns[columnIndex];
+  const idx = col.indexOf(card);
+  if (state.hiddenCardIds.includes(card.id)) return true;
+  return col.length - 1 - idx >= columnVisibleCount(state, columnIndex);
+}
+
+// ---------------------------------------------------------------- consumables
+// Pure engine functions; each returns false when it can't be used.
+
+export function useShuffle(state: RoundState, columnIndex: number): boolean {
+  const col = state.columns[columnIndex];
+  if (state.over || !col || col.length === 0) return false;
+  shuffle(state.rng, col);
+  return true;
+}
+
+/** Free Draw: the drawn card joins the combo (Second Wind behaviour). */
+export function useFreeDraw(state: RoundState): boolean {
+  maybeRefill(state);
+  if (state.over || state.stock.length === 0) return false;
+  const card = state.stock.shift()!;
+  applyComboCard(state, card);
+  checkOver(state);
+  return true;
+}
+
+export function useJokerInfusion(state: RoundState): boolean {
+  if (state.over) return false;
+  applyComboCard(state, makeJoker());
+  checkOver(state);
+  return true;
+}
+
+/** Step: fresh card of the active card's suit at active±1 (wrapping). */
+export function useStep(state: RoundState, dir: 1 | -1): boolean {
+  const active = activeCard(state);
+  if (state.over || !active || active.rank === 'joker') return false;
+  const r = ((active.rank - 1 + dir) % 13 + 13) % 13 + 1;
+  applyComboCard(state, { id: Math.floor(nextFloat(state.rng) * -2147483648) - state.cardsPlayed - 1, rank: r, suit: active.suit });
+  checkOver(state);
+  return true;
+}
+
+export function useLeap(state: RoundState): boolean {
+  if (state.over) return false;
+  state.leapActive = true;
+  return true;
+}
+
+/** Refill: every empty column gets a stock card; then new columns up to 6 total. */
+export function useRefill(state: RoundState): boolean {
+  if (state.over || state.stock.length === 0) return false;
+  let used = false;
+  for (let i = 0; i < state.columns.length && state.stock.length; i++) {
+    if (state.columns[i].length === 0) {
+      state.columns[i].push(state.stock.shift()!);
+      used = true;
+    }
+  }
+  while (state.columns.length < 6 && state.stock.length) {
+    state.columns.push([state.stock.shift()!]);
+    state.columnsCleared.push(false);
+    state.rules.visibleDepth.push(Infinity);
+    used = true;
+  }
+  checkOver(state);
+  return used;
 }

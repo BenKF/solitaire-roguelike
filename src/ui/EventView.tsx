@@ -1,11 +1,13 @@
 import type { RunState, Action } from '../game/run';
 import { eventDefFor } from '../game/events';
 import { RELIC_BY_ID } from '../game/relics';
+import { CardView } from './CardView';
 
 export function EventView({ run, dispatch }: { run: RunState; dispatch: (a: Action) => void }) {
   const ev = run.event!;
   const def = eventDefFor(ev.eventId, {
-    money: run.money, relics: run.relics, transmute: ev.transmute, recolor: ev.recolor,
+    money: run.money, relics: run.relics, deckSize: run.deck.length,
+    transmute: ev.transmute, recolor: ev.recolor, altarRank: ev.altarRank,
   });
   return (
     <div className="screen">
@@ -17,6 +19,27 @@ export function EventView({ run, dispatch }: { run: RunState; dispatch: (a: Acti
             <p style={{ color: '#ffe870' }}>{ev.message}</p>
             <div className="row">
               <button onClick={() => dispatch({ type: 'LEAVE_EVENT' })}>Continue</button>
+            </div>
+          </>
+        ) : ev.packCards ? (
+          <>
+            <p>Take one card for free:</p>
+            <div className="pack-cards">
+              {ev.packCards.map(c => (
+                <CardView key={c.id} card={c} modTip playable
+                  onClick={() => dispatch({ type: 'EVENT_PICK_CARD', cardId: c.id })} />
+              ))}
+            </div>
+          </>
+        ) : ev.doors ? (
+          <>
+            <p>Pick a door:</p>
+            <div className="row" style={{ justifyContent: 'center', gap: 16 }}>
+              {ev.doors.map((_, i) => (
+                <button key={i} className="door" onClick={() => dispatch({ type: 'EVENT_PICK_DOOR', index: i })}>
+                  🚪
+                </button>
+              ))}
             </div>
           </>
         ) : ev.eventId === 'relic-swap' ? (
@@ -46,7 +69,7 @@ export function EventView({ run, dispatch }: { run: RunState; dispatch: (a: Acti
             ))}
           </div>
         )}
-        {!ev.message && (
+        {!ev.message && !ev.packCards && !ev.doors && (
           <div className="row">
             <button className="secondary" onClick={() => dispatch({ type: 'LEAVE_EVENT' })}>Leave</button>
           </div>

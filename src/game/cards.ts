@@ -1,4 +1,4 @@
-import type { Card, Suit } from './types';
+import type { Card, CardModifier } from './types';
 import { SUITS } from './types';
 import type { Rng } from './rng';
 import { pick, nextFloat } from './rng';
@@ -23,9 +23,22 @@ export function makeJoker(): Card {
   return { id: nextId++, rank: 'joker', suit: 'joker' };
 }
 
-export function makeShopCard(rng: Rng): Card {
-  const rank = Math.floor(nextFloat(rng) * 13) + 1;
-  const suit: Suit = pick(rng, SUITS);
-  const modifier = nextFloat(rng) < 0.5 ? 'mult2' : 'points10';
-  return { id: nextId++, rank, suit, modifier };
+export const PACK_MODIFIERS: CardModifier[] = ['mult2', 'points10', 'gold', 'steel', 'wildsuit', 'bridge', 'clock'];
+/** service modifiers (no mega) */
+export const SERVICE_MODIFIERS: CardModifier[] = ['mult2', 'points10'];
+
+export function makeMegaJoker(): Card {
+  return { id: nextId++, rank: 'joker', suit: 'joker', modifier: 'mega' };
+}
+
+/** A fresh plain card (never added to the deck — for spawned cards). */
+export function makePlainCard(rng: Rng): Card {
+  return { id: nextId++, rank: Math.floor(nextFloat(rng) * 13) + 1, suit: pick(rng, SUITS) };
+}
+
+export function makePackCard(rng: Rng): Card {
+  const r = nextFloat(rng);
+  if (r < 0.05) return makeMegaJoker();
+  if (r < 0.20) return makeJoker();
+  return { id: nextId++, rank: Math.floor(nextFloat(rng) * 13) + 1, suit: pick(rng, SUITS), modifier: pick(rng, PACK_MODIFIERS) };
 }

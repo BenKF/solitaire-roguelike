@@ -84,9 +84,9 @@ describe('shop pricing', () => {
   it('shop does not offer owned or bad relics', () => {
     const rng = createRng(9);
     for (let i = 0; i < 50; i++) {
-      const shop = createShop(rng, ['lantern', 'mirror']);
+      const shop = createShop(rng, ['mirror', 'lucky-seven']);
       for (const s of shop.relics) {
-        expect(['lantern', 'mirror']).not.toContain(s.relic!.id);
+        expect(['mirror', 'lucky-seven']).not.toContain(s.relic!.id);
         expect(s.relic!.rarity).not.toBe('bad');
       }
     }

@@ -1,24 +1,36 @@
 import { useEffect, useReducer, useState } from 'react';
 import { reducer, cloneRun, newRun, type RunState, type Action } from './game/run';
-import { findNode, bossById } from './game/map';
+import { findNode } from './game/map';
 import { computeRoundRules } from './game/rules';
 import { Hud } from './ui/Hud';
 import { MapView } from './ui/MapView';
 import { RoundView } from './ui/RoundView';
-import { ShopView } from './ui/ShopView';
+import { ShopView, PackModal } from './ui/ShopView';
 import { EventView } from './ui/EventView';
 import { DeckModal } from './ui/DeckModal';
 import { BALANCE } from './game/balance';
 import { RELIC_BY_ID } from './game/relics';
 
-const SAVE_KEY = 'solitaire-roguelike-save-v1';
+const SAVE_KEY = 'solitaire-roguelike-save-v2';
 
-function loadSave(): RunState | null {
+interface SavePayload { savedAt: number | null; run: RunState }
+
+function loadSave(): SavePayload | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
-    const run = JSON.parse(raw) as RunState;
+    const parsed = JSON.parse(raw);
+    // v2 wraps { savedAt, run }; tolerate the old bare-run format
+    const savedAt: number | null = typeof parsed?.savedAt === 'number' ? parsed.savedAt : null;
+    const run: RunState = parsed?.run ?? parsed;
     if (!run || typeof run.seed !== 'number' || !run.map) return null;
+    // retired relic ids never survive a reload
+    run.relics = (run.relics ?? []).filter(id => id !== 'lantern');
+    run.relicOffers = (run.relicOffers ?? []).filter(id => id !== 'lantern');
+    run.relicState = run.relicState ?? {};
+    if (run.shop) {
+      run.shop.relics = (run.shop.relics ?? []).filter(s => s.relic?.id !== 'lantern');
+    }
     // round rules contain functions; recompute them after a reload
     if (run.phase === 'round' && run.round && run.resultNodeId) {
       const node = findNode(run.map, run.resultNodeId);
@@ -26,7 +38,7 @@ function loadSave(): RunState | null {
       run.round.rules = computeRoundRules(
         { relics: run.relics, seed: run.seed + node.globalIndex * 977 }, node);
     }
-    return run;
+    return { savedAt, run };
   } catch {
     return null;
   }
@@ -35,8 +47,8 @@ function loadSave(): RunState | null {
 type Screen = 'title' | 'game';
 
 export default function App() {
-  const [saved] = useState<RunState | null>(loadSave);
-  const [run, dispatch] = useReducer((s: RunState, a: Action) => reducer(cloneRun(s), a), saved ?? newRun());
+  const [saved] = useState<SavePayload | null>(loadSave);
+  const [run, dispatch] = useReducer((s: RunState, a: Action) => reducer(cloneRun(s), a), saved?.run ?? newRun());
   const [screen, setScreen] = useState<Screen>('title');
   const [showDeck, setShowDeck] = useState(false);
   const [confirmNew, setConfirmNew] = useState(false);
@@ -50,7 +62,7 @@ export default function App() {
 
   useEffect(() => {
     if (run && screen === 'game') {
-      try { localStorage.setItem(SAVE_KEY, JSON.stringify(run)); } catch { /* ignore */ }
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify({ savedAt: Date.now(), run })); } catch { /* ignore */ }
     }
   }, [run, screen]);
 
@@ -63,7 +75,21 @@ export default function App() {
             <p>Clear the table. Build the deck. Beat the house.</p>
           </div>
           <div className="row">
-            {saved && <button onClick={() => setScreen('game')}>Continue Run</button>}
+            {saved && (
+              <div style={{ textAlign: 'center' }}>
+                <button onClick={() => setScreen('game')}>Continue Run</button>
+                <div style={{ marginTop: 8, fontSize: 14, opacity: .9 }}>
+                  Act {saved.run.act + 1} · Floor {Math.min(saved.run.visited.length + 1, BALANCE.floorsPerAct + 1)}
+                  {' · '}{'♥'.repeat(Math.max(0, saved.run.lives))}
+                  {' · '}£{saved.run.money}
+                  {' · '}Deck {saved.run.deck.length}
+                  {saved.run.relics.length > 0 && (
+                    <span> · {saved.run.relics.map(id => RELIC_BY_ID[id]?.icon ?? '').join(' ')}</span>
+                  )}
+                  {saved.savedAt && <div style={{ fontSize: 12, opacity: .7 }}>Saved {new Date(saved.savedAt).toLocaleString()}</div>}
+                </div>
+              </div>
+            )}
             <button className={saved ? 'secondary' : ''} onClick={() => {
               if (saved && !confirmNew) { setConfirmNew(true); return; }
               localStorage.removeItem(SAVE_KEY);
@@ -97,20 +123,17 @@ export default function App() {
     );
   }
 
-  const previewNode = run.previewNodeId ? findNode(run.map, run.previewNodeId) : null;
-  const previewBoss = previewNode?.bossId ? bossById(previewNode.bossId) : null;
-
   return (
     <div className="app">
       <Hud run={run} onShowDeck={() => setShowDeck(true)} />
       {run.phase === 'map' && <MapView map={run.map} visited={run.visited} dispatch={dispatch} />}
-      {run.phase === 'round' && run.round && <RoundView round={run.round} dispatch={dispatch} />}
+      {run.phase === 'round' && run.round && <RoundView round={run.round} consumables={run.consumables} dispatch={dispatch} />}
       {run.phase === 'event' && run.event && <EventView run={run} dispatch={dispatch} />}
       {run.phase === 'relicReward' && (
         <div className="screen">
           <div className="panel" style={{ textAlign: 'center' }}>
-            <h2 style={{ color: 'var(--gold)', marginTop: 0 }}>Mini-boss defeated!</h2>
-            <p>Choose one relic as your spoils:</p>
+            <h2 style={{ color: 'var(--gold)', marginTop: 0 }}>Choose a relic</h2>
+            <p>Take one as your spoils:</p>
             <div className="shop-grid">
               {run.relicOffers.map(id => {
                 const r = RELIC_BY_ID[id];
@@ -131,14 +154,27 @@ export default function App() {
           </div>
         </div>
       )}
-      {run.phase === 'shop' && run.shop && (
-        <ShopView run={run} dispatch={dispatch} onShowRemove={() => dispatch({ type: 'OPEN_REMOVE' })} />
+      {run.phase === 'shop' && run.shop && <ShopView run={run} dispatch={dispatch} />}
+      {run.phase === 'rest' && (
+        <div className="screen">
+          <div className="panel" style={{ textAlign: 'center' }}>
+            <h2 style={{ color: 'var(--gold)', marginTop: 0 }}>🔥 Rest</h2>
+            <p>A quiet fire. Catch your breath, or hone a card.</p>
+            <div className="row" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+              <button onClick={() => dispatch({ type: 'REST_CHOICE', choice: 'life' })}>Rest: +1 life</button>
+              <button className="secondary" onClick={() => dispatch({ type: 'REST_CHOICE', choice: 'upgrade' })}>
+                Upgrade a card (×2 Mult or +10 Points)
+              </button>
+            </div>
+          </div>
+        </div>
       )}
       {run.phase === 'result' && run.result && (
         <div className="screen">
           <div className="panel">
             <div className="result-big">{run.result.success ? '★ Round Cleared ★' : 'Busted'}</div>
-            <div className="stat-line"><span>Score</span><span>{run.result.score} / {run.result.target}</span></div>
+            {run.result.phoenixSaved && <p style={{ color: '#ffb347' }}>🔥 Phoenix saved you — no life lost.</p>}
+            <div className="stat-line"><span>Score</span><span>{run.result.score}{run.result.target > 0 ? ` / ${run.result.target}` : ''}</span></div>
             <div className="stat-line"><span>Stock left</span><span>{run.result.stockLeft} (+£{run.result.stockLeft * BALANCE.rewardPerStockCard})</span></div>
             {run.result.success && (
               <div className="stat-line">
@@ -146,9 +182,9 @@ export default function App() {
                 <span>+£{run.result.winBonus}</span>
               </div>
             )}
-            {!run.result.success && <div className="stat-line"><span>Life lost</span><span>−1 ♥</span></div>}
+            {!run.result.success && !run.result.phoenixSaved && <div className="stat-line"><span>Life lost</span><span>−1 ♥</span></div>}
             <div className="stat-line"><span>Total earned</span><span>£{run.result.reward}</span></div>
-            <div className="row"><button onClick={() => dispatch({ type: 'CONTINUE_RESULT' })}>To the shop →</button></div>
+            <div className="row"><button onClick={() => dispatch({ type: 'CONTINUE_RESULT' })}>Continue →</button></div>
           </div>
         </div>
       )}
@@ -168,30 +204,12 @@ export default function App() {
           <div className="row"><button onClick={() => { localStorage.removeItem(SAVE_KEY); dispatch({ type: 'NEW_RUN' }); }}>New Run</button></div>
         </div>
       )}
-      {run.phase === 'nodePreview' && previewNode && (
-        <div className="modal-back">
-          <div className="modal" style={{ textAlign: 'center' }}>
-            <h2 style={{ color: previewNode.type === 'boss' ? '#e0473f' : 'var(--gold)' }}>
-              {previewNode.type === 'boss' ? '👑 BOSS' : '☠ MINI-BOSS'}: {previewBoss?.name}
-            </h2>
-            <p><i>{previewBoss?.twist}</i></p>
-            <div className="row">
-              <button onClick={() => dispatch({ type: 'ENTER_NODE' })}>Enter</button>
-              <button className="secondary" onClick={() => dispatch({ type: 'CANCEL_PREVIEW' })}>Back</button>
-            </div>
-          </div>
-        </div>
-      )}
       {showDeck && <DeckModal deck={run.deck} onClose={() => setShowDeck(false)} />}
-      {run.removingCard && (
-        <DeckModal
-          deck={run.deck}
-          title="Remove a card"
-          removable
-          onRemove={id => dispatch({ type: 'REMOVE_CARD', cardId: id })}
-          onClose={() => dispatch({ type: 'CANCEL_REMOVE' })}
-        />
+      {run.picker && (
+        <DeckModal deck={run.deck} picker={run.picker} dispatch={dispatch}
+          onClose={() => dispatch({ type: 'CANCEL_PICKER' })} />
       )}
+      {run.packOpen !== null && <PackModal run={run} dispatch={dispatch} />}
     </div>
   );
 }

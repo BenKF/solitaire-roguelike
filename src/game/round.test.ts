@@ -16,15 +16,22 @@ function c(rank: number | 'joker', suit: Card['suit'] = 'spades', modifier?: Car
 
 function baseRules(over: Partial<RoundRules> = {}): RoundRules {
   return {
-    columns: 5, wrapAround: true, allowSameRank: false, highlightValid: false,
+    columns: 5, wrapAround: true, allowSameRank: false, matchTwo: false,
     visibleDepth: [Infinity, Infinity, Infinity, Infinity, Infinity, Infinity],
     isDisabled: () => false,
     cardPoints: (card) => (card.rank === 'joker' ? 0 : card.rank as number),
-    cardMultBonus: (card) => (card.modifier === 'mult2' ? 2 : 0),
+    cardMultBonus: (card) => (card.modifier === 'mult2' ? 2 : card.modifier === 'mega' ? 4 : 0),
     cardPointBonus: (card) => (card.modifier === 'points10' ? 10 : 0),
-    maxComboLength: null, drawCount: 1, luckySeven: false, targetScore: 0,
+    maxComboLength: null, minComboToScore: null, drawCount: 1, luckySeven: false, targetScore: 0,
     winBonus: BALANCE.roundWinBonus, miniboss: false,
-    disabledColumn: null, blindColumn: null,
+    flatMult: 0, loadedDice: false, snowball: false, royalFlush: false,
+    straightShooter: false, peek: false, secondWind: false, gamblersCoin: false,
+    bottomless: false, echo: false, crackedMirror: false, goldenTicket: false,
+    midas: false, infiniteLoop: false, jokersWild: false, sweeper: false,
+    spareChange: false, piggyBank: false, leakyPockets: false, heavyDeck: false,
+    stickyFingers: false, pitBoss: 0, croupier: 0,
+    stockDelta: 0, stockCap: null, practice: false, suitLockSuit: null,
+    disabledColumn: null, blindColumn: null, fogPatchColumns: [],
     ...over,
   };
 }
@@ -38,7 +45,12 @@ function node(over: Partial<MapNode> = {}): MapNode {
 
 /** Round with a hand-crafted layout: columns top = last element. */
 function manualRound(columns: Card[][], stock: Card[], combo: Card[], rules: RoundRules): RoundState {
-  return { columns, stock, combo, discard: [], roundScore: 0, lastBanked: 0, over: false, rules };
+  return {
+    columns, stock, combo, discard: [], roundScore: 0, lastBanked: 0, over: false, rules,
+    rng: createRng(1), relicState: {}, spent: [], bankedCombos: [],
+    columnsCleared: columns.map(() => false), drawsMade: 0, cardsPlayed: 0, moneyEarned: 0,
+    hiddenCardIds: [], startingStock: stock.length, phaseIndex: 0, leapActive: false, flash: null,
+  };
 }
 
 describe('matching', () => {
@@ -226,7 +238,7 @@ describe('dealing', () => {
 describe('boss modifiers', () => {
   it('fog limits visible depth to 2', () => {
     const rules = computeRoundRules({ relics: [], seed: 1 }, node({ type: 'boss', modifier: 'fog', bossId: 'fog' }));
-    expect(rules.visibleDepth).toEqual([2, 2, 2, 2, 2]);
+    expect(rules.visibleDepth).toEqual([1, 1, 1, 1, 1]);
   });
   it('shackle disables one column', () => {
     const rules = computeRoundRules({ relics: [], seed: 7 }, node({ type: 'boss', modifier: 'shackle', bossId: 'shackle', floor: 5 }));
@@ -252,11 +264,7 @@ describe('boss modifiers', () => {
 });
 
 describe('misc rules', () => {
-  it('lantern enables highlighting', () => {
-    expect(computeRoundRules({ relics: ['lantern'], seed: 1 }, node()).highlightValid).toBe(true);
-    expect(computeRoundRules({ relics: [], seed: 1 }, node()).highlightValid).toBe(false);
-  });
-  it('mirror enables same-rank', () => {
+    it('mirror enables same-rank', () => {
     expect(computeRoundRules({ relics: ['mirror'], seed: 1 }, node()).allowSameRank).toBe(true);
   });
   it('rusty ones disables aces', () => {

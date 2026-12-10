@@ -1,26 +1,44 @@
 import { useEffect, useState } from 'react';
 import type { RoundState } from '../game/round';
 import { comboBreakdown, isValidMove, columnVisibleCount } from '../game/round';
+import { CONSUMABLES, type ConsumableId } from '../game/shop';
 import { CardView } from './CardView';
 import type { Action } from '../game/run';
 
 const OVERLAP = 'var(--overlap)';
 
-export function RoundView({ round, dispatch }: { round: RoundState; dispatch: (a: Action) => void }) {
+export function RoundView({ round, consumables = [], dispatch }: {
+  round: RoundState;
+  consumables?: ConsumableId[];
+  dispatch: (a: Action) => void;
+}) {
   const rules = round.rules;
   const bd = comboBreakdown(round);
   const [pop, setPop] = useState(0);
+  const [pending, setPending] = useState<number | null>(null); // consumable index
+  const [awaitCol, setAwaitCol] = useState(false);            // shuffle: pick a column
   useEffect(() => { setPop(p => p + 1); }, [round.roundScore]);
   const noMoves = round.columns.every((_, i) => !isValidMove(round, i));
+  const pendingId = pending !== null ? consumables[pending] : null;
+  const pendingInfo = pendingId ? CONSUMABLES.find(c => c.id === pendingId) : null;
+
+  const useConsumable = (extra?: Partial<Action>) => {
+    if (pending === null) return;
+    dispatch({ type: 'USE_CONSUMABLE', index: pending, ...extra } as Action);
+    setPending(null);
+    setAwaitCol(false);
+  };
 
   return (
     <div className="round-area">
+      {round.flash && <div className="phase-banner" key={round.flash}>{round.flash}</div>}
       <div className="scorebar">
         <span>
           Points {bd.points} × Mult {bd.mult} ={' '}
           <b className="score-pop" key={pop}>{bd.score}</b>
+          {bd.tags.length > 0 && <span className="score-tags">{bd.tags.join(' · ')}</span>}
         </span>
-        <span>Round <b>{round.roundScore}</b> / {rules.targetScore}</span>
+        <span>Round <b>{round.roundScore}</b>{rules.practice ? '' : ` / ${rules.targetScore}`}</span>
       </div>
 
       <div className="columns">
@@ -30,9 +48,12 @@ export function RoundView({ round, dispatch }: { round: RoundState; dispatch: (a
           const canPlay = isValidMove(round, i);
           const disabledTop = top ? rules.isDisabled(top, i) : false;
           const height = `calc(var(--card-h) + ${Math.max(0, col.length - 1)} * ${OVERLAP})`;
+          const onColClick = awaitCol && col.length > 0
+            ? () => useConsumable({ column: i })
+            : canPlay ? () => dispatch({ type: 'PLAY_COLUMN', column: i }) : undefined;
           return (
-            <div className="column" key={i} style={{ height }}
-              onClick={canPlay ? () => dispatch({ type: 'PLAY_COLUMN', column: i }) : undefined}>
+            <div className={`column${awaitCol && col.length > 0 ? ' pick-col' : ''}`} key={i} style={{ height }}
+              onClick={onColClick}>
               <div className="slot" />
               {col.map((card, j) => {
                 const isTop = j === col.length - 1;
@@ -44,7 +65,7 @@ export function RoundView({ round, dispatch }: { round: RoundState; dispatch: (a
                     card={faceDown ? undefined : card}
                     faceDown={faceDown}
                     disabled={disabled}
-                    playable={isTop && canPlay && rules.highlightValid}
+                    playable={isTop && (canPlay || awaitCol)}
                     style={{ top: `calc(${j} * ${OVERLAP})`, zIndex: j, position: 'absolute' }}
                   />
                 );
@@ -58,13 +79,48 @@ export function RoundView({ round, dispatch }: { round: RoundState; dispatch: (a
         <div className="stock-area">
           <div className="pile" onClick={() => dispatch({ type: 'DRAW' })} style={{ cursor: round.stock.length ? 'pointer' : 'default' }}>
             {round.stock.length > 0
-              ? <CardView faceDown />
+              ? rules.peek
+                ? <CardView card={round.stock[0]} size="normal" />
+                : <CardView faceDown />
               : <div className="card" style={{ opacity: .3, background: 'transparent', border: '2px dashed #fff4' }} />}
             <span className="count">{round.stock.length}</span>
           </div>
           <button onClick={() => dispatch({ type: 'DRAW' })} disabled={round.stock.length === 0}>
             Draw{rules.drawCount > 1 ? ` ×${rules.drawCount}` : ''}{noMoves && round.stock.length ? '!' : ''}
           </button>
+          {consumables.length > 0 && (
+            <div className="tray">
+              {consumables.map((id, i) => {
+                const info = CONSUMABLES.find(c => c.id === id)!;
+                return (
+                  <button key={`${id}-${i}`} className="tray-btn" title={info.name}
+                    onClick={() => { setPending(i); setAwaitCol(false); }}>
+                    {info.icon}
+                  </button>
+                );
+              })}
+              {pending !== null && pendingInfo && (
+                <div className="tray-pop">
+                  <b>{pendingInfo.name}</b>
+                  <div style={{ fontSize: 12, margin: '4px 0' }}>{pendingInfo.desc}</div>
+                  {pendingId === 'step' ? (
+                    <div className="row" style={{ justifyContent: 'center' }}>
+                      <button onClick={() => useConsumable({ dir: -1 })}>▼ −1</button>
+                      <button onClick={() => useConsumable({ dir: 1 })}>▲ +1</button>
+                    </div>
+                  ) : pendingId === 'shuffle' ? (
+                    awaitCol
+                      ? <div style={{ fontSize: 12 }}>Tap a column…</div>
+                      : <button onClick={() => setAwaitCol(true)}>Use</button>
+                  ) : (
+                    <button onClick={() => useConsumable()}>Use</button>
+                  )}
+                  <button className="secondary" style={{ marginTop: 4 }}
+                    onClick={() => { setPending(null); setAwaitCol(false); }}>Cancel</button>
+                </div>
+              )}
+            </div>
+          )}
           {round.discard.length > 0 && (
             <div title="Burned cards">
               <CardView card={round.discard[round.discard.length - 1]} size="small" />

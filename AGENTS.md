@@ -14,3 +14,4 @@
 - `RoundRules` (src/game/rules.ts) is computed once per round via
   `computeRoundRules`; the round engine reads rules only, never relic ids.
 - GitHub Pages deploys via `.github/workflows/deploy.yml` (Source: GitHub Actions).
+- `IDEAS.md` tracks every approved/dropped idea by ID — update statuses when implementing.

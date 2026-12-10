@@ -2,10 +2,13 @@ import { BALANCE } from './balance';
 import type { Rng } from './rng';
 import { nextFloat, nextInt, pick, shuffle } from './rng';
 
-export type NodeType = 'round' | 'event' | 'miniboss' | 'boss';
+export type NodeType = 'round' | 'event' | 'miniboss' | 'boss' | 'rest' | 'treasure' | 'practice';
 export type NodeModifier =
   | 'fog' | 'double-down' | 'shackle' | 'unlucky-sevens' | 'blind-column'
   | 'mist' | 'narrow-table'
+  | 'pit-boss' | 'countdown' | 'suit-lock' | 'croupier' | 'high-stakes'
+  | 'royal-court' | 'no-wrap' | 'time-bandit'
+  | 'short-stack' | 'fog-patch' | 'shackled-cards'
   | null;
 
 export interface MapNode {
@@ -30,47 +33,68 @@ export interface ActMap {
 export interface BossDef { id: string; name: string; modifier: NodeModifier; twist: string; whale?: boolean }
 export const BOSSES: BossDef[] = [
   { id: 'whale', name: 'The Whale', modifier: null, twist: 'A huge score target.', whale: true },
-  { id: 'fog', name: 'The Fog', modifier: 'fog', twist: 'Only the top 2 cards of each column are visible.' },
+  { id: 'fog', name: 'The Fog', modifier: 'fog', twist: 'Only the top card of each column is visible.' },
   { id: 'double-down', name: 'Double Down', modifier: 'double-down', twist: 'Every draw draws 2 cards; the first is burned.' },
   { id: 'shackle', name: 'The Shackle', modifier: 'shackle', twist: 'All cards in one column are disabled.' },
   { id: 'unlucky-sevens', name: 'Unlucky Sevens', modifier: 'unlucky-sevens', twist: 'All 7s are disabled.' },
   { id: 'blind-column', name: 'Blind Column', modifier: 'blind-column', twist: 'One column shows only its top card.' },
+  { id: 'pit-boss', name: 'The Pit Boss', modifier: 'pit-boss', twist: 'Every 5 cards played, a draw-pile card lands on a random column.' },
+  { id: 'countdown', name: 'Countdown', modifier: 'countdown', twist: 'The draw pile is capped at 15 cards.' },
+  { id: 'suit-lock', name: 'Suit Lock', modifier: 'suit-lock', twist: 'A random suit is disabled.' },
+  { id: 'croupier', name: 'The Croupier', modifier: 'croupier', twist: 'Every 3 draws, a draw-pile card lands on a random column.' },
+  { id: 'high-stakes', name: 'High Stakes', modifier: 'high-stakes', twist: 'Combos under 3 cards score nothing.' },
+  { id: 'royal-court', name: 'Royal Court', modifier: 'royal-court', twist: 'J, Q and K are disabled.' },
+  { id: 'no-wrap', name: 'No Wrap', modifier: 'no-wrap', twist: 'Kings and Aces do not wrap.' },
+  { id: 'time-bandit', name: 'Time Bandit', modifier: 'time-bandit', twist: 'Combos cap at 3 cards.' },
+  { id: 'dealer', name: 'The Dealer', modifier: null, twist: 'Three phases. Three twists. The final table.' },
 ];
 export const MINIBOSSES: BossDef[] = [
   { id: 'mist', name: 'Mist', modifier: 'mist', twist: 'Only the top 4 cards of each column are visible.' },
   { id: 'narrow-table', name: 'Narrow Table', modifier: 'narrow-table', twist: 'One fewer column — columns run deeper.' },
+  { id: 'short-stack', name: 'Short Stack', modifier: 'short-stack', twist: 'The draw pile starts 5 cards short.' },
+  { id: 'fog-patch', name: 'Fog Patch', modifier: 'fog-patch', twist: 'Two random columns show only their top card.' },
+  { id: 'shackled-cards', name: 'Shackled Cards', modifier: 'shackled-cards', twist: 'Five random cards are disabled this round.' },
 ];
 
 export function bossById(id: string): BossDef {
   return [...BOSSES, ...MINIBOSSES].find(b => b.id === id)!;
 }
 
-export const EVENT_IDS = ['devils-bargain', 'relic-swap', 'transmutation', 'recolor', 'shrine-of-life'] as const;
+export const EVENT_IDS = [
+  'devils-bargain', 'relic-swap', 'transmutation', 'recolor', 'shrine-of-life',
+  'card-sharp', 'wishing-well', 'library', 'purge', 'cursed-chest',
+  'duplicator', 'upgrade-altar', 'practice-table', 'secret-room',
+] as const;
 export type EventId = typeof EVENT_IDS[number];
 
 export function chooseBosses(rng: Rng): string[] {
-  const ids = BOSSES.map(b => b.id);
-  shuffle(rng, ids);
-  return ids.slice(0, BALANCE.acts);
+  const pool = BOSSES.filter(b => b.id !== 'dealer').map(b => b.id);
+  shuffle(rng, pool);
+  const picks = pool.slice(0, BALANCE.acts - 1);
+  picks.push('dealer'); // act 3 boss is always The Dealer
+  return picks;
 }
 
 function nodeTypeFor(rng: Rng, floor: number): NodeType {
   if (floor === 0) return 'round';
   const w = BALANCE.nodeWeights;
   const r = nextFloat(rng);
-  if (r < w.round) return 'round';
-  if (r < w.round + w.event) return 'event';
-  return 'miniboss';
+  let acc = w.round;
+  if (r < acc) return 'round';
+  acc += w.event;
+  if (r < acc) return 'event';
+  acc += w.miniboss;
+  if (r < acc) return 'miniboss';
+  acc += w.rest;
+  if (r < acc) return 'rest';
+  return 'treasure';
 }
 
 interface RawEdge { from: number; to: number }
 
 function genEdges(rng: Rng, cur: number, nxt: number): RawEdge[] {
-  // Every next-floor node gets a parent from a disjoint contiguous range →
-  // guaranteed reachable and non-crossing. Then each current node may add a
-  // second edge kept monotone to avoid crossings.
   const edges: RawEdge[] = [];
-  const primary: number[] = new Array(cur).fill(-1); // current node -> a target
+  const primary: number[] = new Array(cur).fill(-1);
   for (let j = 0; j < nxt; j++) {
     const lo = Math.floor((j * cur) / nxt);
     const hi = Math.floor(((j + 1) * cur) / nxt) - 1;
@@ -79,17 +103,13 @@ function genEdges(rng: Rng, cur: number, nxt: number): RawEdge[] {
     if (primary[p] === -1 || nextFloat(rng) < 0.5) primary[p] = j;
     else primary[p] = Math.max(primary[p], j);
   }
-  // ensure each current node has >=1 outgoing
   for (let i = 0; i < cur; i++) {
     if (primary[i] === -1) {
-      // pick nearest target: the j whose range contains or follows i
-      let j = Math.min(nxt - 1, Math.floor((i * nxt) / cur));
+      const j = Math.min(nxt - 1, Math.floor((i * nxt) / cur));
       edges.push({ from: i, to: j });
       primary[i] = j;
     }
   }
-  // optional second edges, monotone: node i's second target must be >= its
-  // first and <= next node's first target (when next node has one)
   for (let i = 0; i < cur; i++) {
     if (nextFloat(rng) < 0.6) {
       const first = primary[i];
@@ -98,8 +118,7 @@ function genEdges(rng: Rng, cur: number, nxt: number): RawEdge[] {
         if (primary[k] !== -1) { upper = primary[k]; break; }
       }
       if (first < upper) {
-        const j2 = nextInt(rng, first + 1, upper);
-        edges.push({ from: i, to: j2 });
+        edges.push({ from: i, to: nextInt(rng, first + 1, upper) });
       }
     }
   }
@@ -143,13 +162,20 @@ export function generateActMap(rng: Rng, act: number, bossId: string): ActMap {
     }
     floors.push(nodes);
   }
-  // wire edges between consecutive floors
+  // the floor just before the boss always has at least one rest node
+  const lastFloor = floors[F - 1];
+  if (!lastFloor.some(n => n.type === 'rest')) {
+    const n = pick(rng, lastFloor);
+    n.type = 'rest';
+    n.bossId = undefined;
+    n.eventId = undefined;
+    n.modifier = null;
+  }
   for (let f = 0; f < F - 1; f++) {
     let edges = genEdges(rng, counts[f], counts[f + 1]);
     let guard = 0;
     while (edgesCross(edges) && guard++ < 50) edges = genEdges(rng, counts[f], counts[f + 1]);
     if (edgesCross(edges)) {
-      // fallback: straight monotone matching
       edges = [];
       for (let i = 0; i < counts[f]; i++) {
         edges.push({ from: i, to: Math.min(counts[f + 1] - 1, Math.floor((i * counts[f + 1]) / counts[f])) });
@@ -166,7 +192,6 @@ export function generateActMap(rng: Rng, act: number, bossId: string): ActMap {
       floors[f][e.from].edges.push(`a${act}-f${f + 1}-n${e.to}`);
     }
   }
-  // boss floor
   const boss = BOSSES.find(b => b.id === bossId)!;
   const bossNode: MapNode = {
     id: `a${act}-f${F}-boss`, floor: F, index: 0, type: 'boss',

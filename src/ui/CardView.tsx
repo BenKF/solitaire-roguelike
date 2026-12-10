@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import type { Card } from '../game/types';
-import { SUIT_SYMBOL, rankLabel, isRed } from '../game/types';
+import { SUIT_SYMBOL, rankLabel, isRed, MODIFIER_INFO } from '../game/types';
+import { Tip } from './Tip';
 
 interface Props {
   card?: Card; // undefined = face-down back
@@ -10,9 +12,12 @@ interface Props {
   size?: 'normal' | 'combo' | 'small';
   onClick?: () => void;
   style?: React.CSSProperties;
+  /** show a tap/hover Tip describing the modifier badge */
+  modTip?: boolean;
 }
 
-export function CardView({ card, faceDown, disabled, playable, active, size = 'normal', onClick, style }: Props) {
+export function CardView({ card, faceDown, disabled, playable, active, size = 'normal', onClick, style, modTip }: Props) {
+  const [tipOpen, setTipOpen] = useState(false);
   if (faceDown || !card) {
     return <div className={`card back ${size === 'combo' ? 'combo-card' : size === 'small' ? 'small' : ''}`} style={style} />;
   }
@@ -20,18 +25,32 @@ export function CardView({ card, faceDown, disabled, playable, active, size = 'n
     'card',
     size === 'combo' ? 'combo-card' : size === 'small' ? 'small' : '',
     isRed(card) ? 'red' : '',
+    card.rank === 'joker' ? 'joker-card' : '',
+    card.modifier === 'mega' ? 'mega' : '',
     disabled ? 'disabled-card' : '',
     playable ? 'playable' : '',
     active ? 'active' : '',
   ].filter(Boolean).join(' ');
-  const suit = SUIT_SYMBOL[card.suit];
+  const suit = card.modifier === 'wildsuit' ? '🌈' : SUIT_SYMBOL[card.suit];
+  const mod = card.modifier ? MODIFIER_INFO[card.modifier] : null;
   return (
     <div className={cls} style={style} onClick={onClick} role={onClick ? 'button' : undefined}>
-      <div className="corner tl"><span>{rankLabel(card)}</span><span>{suit}</span></div>
+      <div className="corner tl"><span>{rankLabel(card)}</span>{card.suit !== 'joker' && <span>{suit}</span>}</div>
       <div className="pip">{suit}</div>
-      <div className="corner br"><span>{rankLabel(card)}</span><span>{suit}</span></div>
-      {card.modifier === 'mult2' && <div className="badge">+2×</div>}
-      {card.modifier === 'points10' && <div className="badge">+10</div>}
+      <div className="corner br"><span>{rankLabel(card)}</span>{card.suit !== 'joker' && <span>{suit}</span>}</div>
+      {mod && (
+        <div
+          className="badge"
+          onClick={modTip ? (e) => { e.stopPropagation(); setTipOpen(o => !o); } : undefined}
+        >
+          {mod.badge}
+          {modTip && (
+            <Tip open={tipOpen} x="50%" y="110%" className="relic-tip">
+              {mod.desc}
+            </Tip>
+          )}
+        </div>
+      )}
     </div>
   );
 }

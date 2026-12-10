@@ -1,5 +1,5 @@
 export type Suit = 'hearts' | 'diamonds' | 'clubs' | 'spades';
-export type CardModifier = 'mult2' | 'points10';
+export type CardModifier = 'mult2' | 'points10' | 'gold' | 'steel' | 'wildsuit' | 'bridge' | 'clock' | 'mega';
 
 export interface Card {
   id: number;
@@ -28,3 +28,14 @@ export function rankLabel(card: Card): string {
 export function isRed(card: Card): boolean {
   return card.suit === 'hearts' || card.suit === 'diamonds';
 }
+
+export const MODIFIER_INFO: Record<CardModifier, { badge: string; desc: string }> = {
+  mult2: { badge: '+2×', desc: '+2 Mult when in a scoring combo' },
+  points10: { badge: '+10', desc: '+10 Points when in a scoring combo' },
+  gold: { badge: '£', desc: '+£3 when played' },
+  steel: { badge: '⛨', desc: '+5 Points per card after it in the combo' },
+  wildsuit: { badge: '🌈', desc: 'Counts as every suit (suit relics & suit runs)' },
+  bridge: { badge: '±2', desc: 'Matches ranks ±2 away too' },
+  clock: { badge: '⏱', desc: 'When played, returns a spent card to the draw pile' },
+  mega: { badge: '★', desc: 'Wild joker, +4 Mult' },
+};

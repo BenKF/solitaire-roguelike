@@ -16,7 +16,9 @@ const VIEWPORTS = [
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const problems = [];
 
+const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
 async function shot(page, name) {
+  if (ONLY && !ONLY.test(name)) return;
   await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: false });
   const overflow = await page.evaluate(() => {
     const d = document.documentElement;
@@ -89,7 +91,7 @@ for (const vp of VIEWPORTS) {
   await shot(page, `${vp.name}-round`);
 
   // deck modal
-  await page.getByRole('button', { name: /Deck \(/ }).click();
+  await page.locator('.deck-btn').click();
   await shot(page, `${vp.name}-deck`);
   await page.getByRole('button', { name: 'Close' }).click();
 
@@ -109,12 +111,15 @@ for (const vp of VIEWPORTS) {
   // event: rewrite save so a reachable node is an event, reload, continue.
   // Wait for React's autosave effect to flush first, or it overwrites the edit.
   await page.waitForFunction(() => {
-    const sv = localStorage.getItem('solitaire-roguelike-save-v1');
-    return sv && JSON.parse(sv).phase === 'map';
+    const sv = localStorage.getItem('solitaire-roguelike-save-v2');
+    if (!sv) return false;
+    const p = JSON.parse(sv);
+    return (p.run ?? p).phase === 'map';
   });
   await page.waitForTimeout(400);
   const eventNodeId = await page.evaluate(() => {
-    const save = JSON.parse(localStorage.getItem('solitaire-roguelike-save-v1'));
+    const payload = JSON.parse(localStorage.getItem('solitaire-roguelike-save-v2'));
+    const save = payload.run ?? payload;
     const flat = save.map.floors.flat();
     const reachable = save.visited.length === 0
       ? save.map.floors[0]
@@ -122,7 +127,7 @@ for (const vp of VIEWPORTS) {
     const target = reachable[0];
     target.type = 'event';
     target.eventId = 'shrine-of-life';
-    localStorage.setItem('solitaire-roguelike-save-v1', JSON.stringify(save));
+    localStorage.setItem('solitaire-roguelike-save-v2', JSON.stringify(payload));
     return target.id;
   });
   await page.reload();
@@ -142,27 +147,196 @@ for (const vp of VIEWPORTS) {
   await shot(page, `${vp.name}-event-outcome`);
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  // relicReward: craft a save mid-reward-flow and reload into it
-  await page.evaluate(() => {
-    const save = JSON.parse(localStorage.getItem('solitaire-roguelike-save-v1'));
-    const mb = save.map.floors.flat().find(n => n.type === 'miniboss')
-      ?? save.map.floors[1][0];
+  // ---------- crafted-save helper (v2 {savedAt, run} payload) ----------
+  const SAVE_KEY = 'solitaire-roguelike-save-v2';
+  const REACHABLE = `(save => {
+    const flat = save.map.floors.flat();
+    if (!save.visited.length) return save.map.floors[0].map(n => n.id);
+    const last = flat.find(n => n.id === save.visited[save.visited.length - 1]);
+    return last ? last.edges : [];
+  })`;
+  async function craftSave(mutateSrc) {
+    await page.waitForFunction(k => !!localStorage.getItem(k), SAVE_KEY);
+    await page.waitForTimeout(350);
+    await page.evaluate(([k, src]) => {
+      const payload = JSON.parse(localStorage.getItem(k));
+      const save = payload.run ?? payload;
+      (0, eval)(src)(save);
+      localStorage.setItem(k, JSON.stringify(payload));
+    }, [SAVE_KEY, `(${mutateSrc})`]);
+    await page.reload();
+    await page.getByRole('button', { name: 'Continue Run' }).click();
+    await page.waitForFunction(() => window.__run?.phase);
+  }
+  async function reachableNodeId(predSrc) {
+    return page.evaluate(([rsrc, psrc]) => {
+      const r = window.__run;
+      const flat = r.map.floors.flat();
+      const reach = (0, eval)(rsrc)(r);
+      const node = flat.find(n => reach.includes(n.id) && (0, eval)(psrc)(n));
+      return node?.id ?? null;
+    }, [REACHABLE, `(${predSrc})`]);
+  }
+
+  // relicReward: cleared miniboss + won result → CONTINUE_RESULT yields offers
+  await craftSave(`save => {
+    const flat = save.map.floors.flat();
+    const mb = flat.find(n => n.type === 'miniboss') ?? save.map.floors[1][0];
     mb.type = 'miniboss'; mb.bossId = 'mist'; mb.modifier = 'mist'; mb.cleared = true;
-    save.phase = 'relicReward';
-    save.relicOffers = ['lantern', 'mirror', 'lucky-seven'];
-    save.result = { score: 1200, target: 750, success: true, stockLeft: 5, reward: 35, winBonus: 25, miniboss: true };
+    save.money = 200;
+    save.phase = 'result';
+    save.result = { score: 1200, target: 750, success: true, stockLeft: 5, reward: 45, winBonus: 25, miniboss: true };
     save.resultNodeId = mb.id;
-    save.round = null; save.event = null;
-    save.shop = { relics: [], cards: [], rerolls: 0 };
-    localStorage.setItem('solitaire-roguelike-save-v1', JSON.stringify(save));
-  });
-  await page.reload();
-  await page.getByRole('button', { name: 'Continue Run' }).click();
+    save.round = null; save.event = null; save.shop = null;
+    save.relicOffers = []; save.relicOfferDest = 'shop'; save.picker = null; save.packOpen = null;
+    save.consumables = save.consumables ?? [];
+  }`);
+  await page.waitForFunction(() => window.__run.phase === 'result');
+  await dispatch(page, { type: 'CONTINUE_RESULT' });
   await page.waitForFunction(() => window.__run.phase === 'relicReward');
   await shot(page, `${vp.name}-relicReward`);
+  const offer0 = await page.evaluate(() => window.__run.relicOffers[0]);
+  await dispatch(page, { type: 'CLAIM_RELIC', relicId: offer0 });
+  await page.waitForFunction(() => window.__run.phase === 'shop');
+  await shot(page, `${vp.name}-shop-packs`);
+
+  // pack modal
+  await dispatch(page, { type: 'BUY_PACK', index: 0 });
+  await page.waitForFunction(() => window.__run.packOpen === 0);
+  await shot(page, `${vp.name}-pack-modal`);
+  await dispatch(page, { type: 'PACK_SKIP' });
+
+  // buy the consumable, then use the tray in the next round
+  await dispatch(page, { type: 'BUY_CONSUMABLE' });
+  await dispatch(page, { type: 'LEAVE_SHOP' });
+  await page.waitForFunction(() => window.__run.phase === 'map');
+  await craftSave(`save => {
+    const flat = save.map.floors.flat();
+    const reach = (${REACHABLE})(save);
+    if (!flat.some(x => reach.includes(x.id) && x.type === 'round')) {
+      const n = flat.find(x => reach.includes(x.id));
+      if (n) { n.type = 'round'; n.bossId = undefined; n.eventId = undefined; }
+    }
+  }`);
+  const nextRound = await reachableNodeId(`n => n.type === 'round'`);
+  await dispatch(page, { type: 'SELECT_NODE', nodeId: nextRound });
+  await page.waitForFunction(() => window.__run.phase === 'round');
+  await shot(page, `${vp.name}-consumable-tray`);
+  if (await page.locator('.tray-btn').count()) {
+    await page.locator('.tray-btn').first().click();
+    await page.waitForTimeout(200);
+    await shot(page, `${vp.name}-consumable-pop`);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+  }
+
+  // rest node
+  await craftSave(`save => {
+    const flat = save.map.floors.flat();
+    const reach = (${REACHABLE})(save);
+    const n = flat.find(x => reach.includes(x.id));
+    if (n) { n.type = 'rest'; n.bossId = undefined; n.eventId = undefined; }
+  }`);
+  const restId = await reachableNodeId(`n => n.type === 'rest'`);
+  if (restId) {
+    await dispatch(page, { type: 'SELECT_NODE', nodeId: restId });
+    await page.waitForFunction(() => window.__run.phase === 'rest');
+    await shot(page, `${vp.name}-rest`);
+    await dispatch(page, { type: 'REST_CHOICE', choice: 'life' });
+    await page.waitForFunction(() => window.__run.phase === 'map');
+  } else problems.push(`${vp.name}: no rest node`);
+
+  // secret room event
+  await craftSave(`save => {
+    const flat = save.map.floors.flat();
+    const reach = (${REACHABLE})(save);
+    const n = flat.find(x => reach.includes(x.id));
+    if (n) { n.type = 'event'; n.eventId = 'secret-room'; }
+  }`);
+  const secretId = await reachableNodeId(`n => n.type === 'event'`);
+  if (secretId) {
+    await dispatch(page, { type: 'SELECT_NODE', nodeId: secretId });
+    await page.waitForFunction(() => window.__run.phase === 'event');
+    await dispatch(page, { type: 'EVENT_CHOICE', choiceId: 'door' });
+    await page.waitForTimeout(300);
+    await shot(page, `${vp.name}-secret-room`);
+    await dispatch(page, { type: 'EVENT_PICK_DOOR', index: 0 });
+    await page.waitForTimeout(300);
+    await shot(page, `${vp.name}-secret-outcome`);
+    // picker may have opened (remove reward) — close it, then leave
+    if (await page.evaluate(() => !!window.__run.picker)) {
+      await dispatch(page, { type: 'DONE_PICKING' });
+    }
+    await page.waitForTimeout(200);
+    await dispatch(page, { type: 'LEAVE_EVENT' });
+    await page.waitForFunction(() => window.__run.phase === 'map');
+  } else problems.push(`${vp.name}: no event node for secret room`);
+
+  // The Dealer: make the act boss reachable and enter it (phase banner visible)
+  await craftSave(`save => {
+    const bossFloor = save.map.floors[save.map.floors.length - 1];
+    const boss = bossFloor[0];
+    boss.bossId = 'dealer'; boss.modifier = null; boss.cleared = false;
+    const prevFloor = save.map.floors[save.map.floors.length - 2];
+    const feeder = prevFloor[0];
+    feeder.cleared = true;
+    if (!feeder.edges.includes(boss.id)) feeder.edges = [boss.id];
+    save.visited = [feeder.id];
+    save.phase = 'map';
+    save.round = null; save.event = null; save.shop = null; save.result = null;
+    save.picker = null; save.packOpen = null;
+  }`);
+  await page.waitForFunction(() => window.__run.phase === 'map');
+  const bossId = await reachableNodeId(`n => n.type === 'boss'`);
+  if (bossId) {
+    await dispatch(page, { type: 'SELECT_NODE', nodeId: bossId });
+    await dispatch(page, { type: 'ENTER_NODE' });
+    await page.waitForFunction(() => window.__run.phase === 'round');
+    await page.waitForTimeout(300);
+    await shot(page, `${vp.name}-dealer`);
+  } else problems.push(`${vp.name}: dealer boss not reachable`);
+
+  // map popover on a LOCKED mini-boss (mutate save if the act has none)
+  await craftSave(`save => {
+    const flat = save.map.floors.flat();
+    if (!flat.some(n => n.type === 'miniboss' && !n.cleared)) {
+      const t = save.map.floors[1][save.map.floors[1].length - 1];
+      t.type = 'miniboss'; t.bossId = 'narrow-table'; t.modifier = 'narrow-table'; t.cleared = false;
+    }
+    save.visited = [];
+    save.phase = 'map';
+    save.round = null; save.event = null; save.shop = null; save.result = null;
+    save.picker = null; save.packOpen = null;
+  }`);
+  await page.waitForFunction(() => window.__run.phase === 'map');
+  const mbId = await page.evaluate(() => {
+    const r = window.__run;
+    const flat = r.map.floors.flat();
+    const last = flat.find(n => n.id === r.visited[r.visited.length - 1]);
+    const reach = r.visited.length === 0 ? r.map.floors[0].map(n => n.id) : last?.edges ?? [];
+    const mb = flat.find(n => n.type === 'miniboss' && !reach.includes(n.id) && !n.cleared)
+      ?? flat.find(n => n.type === 'miniboss');
+    return mb.id;
+  });
+  await page.locator(`[data-node-id="${mbId}"]`).click();
+  await page.waitForTimeout(250);
+  await shot(page, `${vp.name}-map-pop`);
+
+  // relic tip open/closed on touch
+  await newRun(page, '?relics=mirror');
+  await page.locator('.relic').first().click();
+  await page.waitForTimeout(200);
+  await shot(page, `${vp.name}-relic-tip-open`);
+  await page.locator('.relic').first().click();
+  await page.waitForTimeout(200);
+  await shot(page, `${vp.name}-relic-tip-closed`);
+
+  // title with continue summary
+  await page.goto(BASE);
+  await page.reload();
+  await shot(page, `${vp.name}-title-continue`);
 
   // 6-column round via Extra Column relic (dev param)
-  await newRun(page, '?relics=extra-column,lantern');
+  await newRun(page, '?relics=extra-column,mirror');
   await page.evaluate(() => {
     const r = window.__run;
     window.__dispatch({ type: 'SELECT_NODE', nodeId: r.map.floors[0][0].id });
