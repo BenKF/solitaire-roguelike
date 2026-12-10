@@ -57,7 +57,6 @@ import Ogre from '~icons/noto/ogre';
 import Bed from '~icons/noto/bed';
 import MoneyBag from '~icons/noto/money-bag';
 import RedHeart from '~icons/noto/red-heart';
-import FlowerPlayingCards from '~icons/noto/flower-playing-cards';
 import Trophy from '~icons/noto/trophy';
 import Fire from '~icons/noto/fire';
 
@@ -120,7 +119,6 @@ export const ICONS: Record<IconName, IconComponent> = {
   'bed': Bed,
   'money-bag': MoneyBag,
   'red-heart': RedHeart,
-  'flower-playing-cards': FlowerPlayingCards,
   'trophy': Trophy,
   'fire': Fire,
 };

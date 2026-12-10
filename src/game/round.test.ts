@@ -15,7 +15,7 @@ function c(rank: number | 'joker', suit: Card['suit'] = 'spades', modifier?: Car
 }
 
 function baseRules(over: Partial<RoundRules> = {}): RoundRules {
-  return {
+  const r: RoundRules = {
     columns: 5, wrapAround: true, allowSameRank: false, matchTwo: false,
     visibleDepth: [Infinity, Infinity, Infinity, Infinity, Infinity, Infinity],
     isDisabled: () => false,
@@ -32,8 +32,27 @@ function baseRules(over: Partial<RoundRules> = {}): RoundRules {
     stickyFingers: false, pitBoss: 0, croupier: 0,
     stockDelta: 0, stockCap: null, practice: false, suitLockSuit: null,
     disabledColumn: null, blindColumn: null, fogPatchColumns: [],
+    comboEffects: [], endOfRoundEffects: [], columnEmptiedEffects: [],
     ...over,
-  };
+  } as RoundRules;
+  // derive ordered effect lists from the boolean flags unless overridden
+  const fx = (kind: string) => ({ kind, source: kind });
+  r.comboEffects = over.comboEffects ?? [
+    r.flatMult ? fx('chip-stack') : null,
+    r.snowball ? fx('snowball') : null,
+    r.royalFlush ? fx('royal-flush') : null,
+    r.loadedDice ? fx('loaded-dice') : null,
+    r.straightShooter ? fx('straight-shooter') : null,
+  ].filter(Boolean) as RoundRules['comboEffects'];
+  r.endOfRoundEffects = over.endOfRoundEffects ?? [
+    r.echo ? fx('echo') : null, r.crackedMirror ? fx('cracked-mirror') : null,
+    r.goldenTicket ? fx('golden-ticket') : null,
+  ].filter(Boolean) as RoundRules['endOfRoundEffects'];
+  r.columnEmptiedEffects = over.columnEmptiedEffects ?? [
+    r.sweeper ? fx('sweeper') : null, r.infiniteLoop ? fx('infinite-loop') : null,
+    r.jokersWild ? fx('jokers-wild') : null,
+  ].filter(Boolean) as RoundRules['columnEmptiedEffects'];
+  return r;
 }
 
 function node(over: Partial<MapNode> = {}): MapNode {

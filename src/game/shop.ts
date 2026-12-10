@@ -14,7 +14,7 @@ export const CONSUMABLES: { id: ConsumableId; name: string; icon: IconName; desc
   { id: 'free-draw', name: 'Free Draw', icon: 'wrapped-gift', desc: 'Draw a card that joins your combo instead of banking it.' },
   { id: 'joker-infusion', name: 'Joker Infusion', icon: 'clown-face', desc: 'A fresh Joker joins your combo.' },
   { id: 'step', name: 'Step', icon: 'footprints', desc: "Add a card of the active card's suit one rank up or down." },
-  { id: 'leap', name: 'Leap', icon: 'kangaroo', desc: 'Your next play may be two ranks away.' },
+  { id: 'leap', name: 'Leap', icon: 'kangaroo', desc: 'Your next play has Reach +2 (stacks with other Reach bonuses).' },
   { id: 'refill', name: 'Refill', icon: 'magic-wand', desc: 'Fill every empty column (and up to 6 columns) from the draw pile.' },
 ];
 

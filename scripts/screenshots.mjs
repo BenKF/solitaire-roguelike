@@ -199,7 +199,7 @@ for (const vp of VIEWPORTS) {
     const flat = save.map.floors.flat();
     const mb = flat.find(n => n.type === 'miniboss') ?? save.map.floors[1][0];
     mb.type = 'miniboss'; mb.bossId = 'mist'; mb.modifier = 'mist'; mb.cleared = true;
-    save.money = 200;
+    save.money = 500;
     save.phase = 'result';
     save.result = { score: 1200, target: 750, success: true, stockLeft: 5, reward: 45, winBonus: 25, miniboss: true };
     save.resultNodeId = mb.id;
@@ -223,6 +223,21 @@ for (const vp of VIEWPORTS) {
   await page.locator('.pack-cards .card').first().click();
   await page.waitForTimeout(200);
   await shot(page, `${vp.name}-pack-popup`);
+  await page.locator('.card-info button').filter({ hasText: 'Cancel' }).click();
+  await dispatch(page, { type: 'PACK_SKIP' });
+
+  // big pack: stage 2 picks, then a 3rd popup shows disabled Select (Q24)
+  await dispatch(page, { type: 'BUY_PACK', index: 1 });
+  await page.waitForFunction(() => window.__run.packOpen === 1);
+  for (const n of [0, 1]) {
+    await page.locator('.pack-cards .card').nth(n).click();
+    await page.waitForTimeout(150);
+    await page.locator('.card-info button').filter({ hasText: 'Take' }).click();
+    await page.waitForTimeout(150);
+  }
+  await page.locator('.pack-cards .card').nth(2).click();
+  await page.waitForTimeout(200);
+  await shot(page, `${vp.name}-pack-limit`);
   await page.locator('.card-info button').filter({ hasText: 'Cancel' }).click();
   await dispatch(page, { type: 'PACK_SKIP' });
 
@@ -455,6 +470,63 @@ for (const vp of VIEWPORTS) {
   console.log(`${vp.name}: columns with extra-column =`, nCols);
   if (nCols !== 6) problems.push(`${vp.name}: expected 6 columns, got ${nCols}`);
   await shot(page, `${vp.name}-round-6col`);
+
+  // ---------- Q28: relic order + trigger visuals ----------
+  await newRun(page, '?relics=sweeper,infinite-loop,jokers-wild,bottomless');
+  await page.evaluate(() => {
+    const r = window.__run;
+    window.__dispatch({ type: 'SELECT_NODE', nodeId: r.map.floors[0][0].id });
+  });
+  await page.waitForFunction(() => window.__run.phase === 'round');
+  const stepMove = () => page.evaluate(() => {
+    const r = window.__run;
+    if (r.phase !== 'round') return { phase: r.phase };
+    const rd = r.round;
+    const cols = rd.columns;
+    const active = rd.combo[rd.combo.length - 1];
+    const match = (a, b) => {
+      if (!a || !b) return false;
+      if (a.rank === 'joker' || b.rank === 'joker') return true;
+      if (a.rank === b.rank) return rd.rules.allowSameRank;
+      const d = Math.abs(a.rank - b.rank);
+      return d === 1 || d === 12;
+    };
+    const cand = [];
+    for (let i = 0; i < cols.length; i++) {
+      const top = cols[i][cols[i].length - 1];
+      if (top && match(active, top)) cand.push(i);
+    }
+    cand.sort((a, b) => cols[a].length - cols[b].length);
+    return { phase: 'round', move: cand.length ? cand[0] : -1, stock: rd.stock.length };
+  });
+  const playUntil = async (predSrc, cap = 800) => {
+    for (let i = 0; i < cap; i++) {
+      const st = await stepMove();
+      if (st.phase !== 'round') return false;
+      if (st.move >= 0) await dispatch(page, { type: 'PLAY_COLUMN', column: st.move });
+      else if (st.stock > 0) await dispatch(page, { type: 'DRAW' });
+      else return false;
+      const done = await page.evaluate(src => (0, eval)(src)(window.__run), `(${predSrc})`);
+      if (done) return true;
+    }
+    return false;
+  };
+  const gotLoop = await playUntil(`r => (r.round.triggers || []).includes('infinite-loop')`);
+  if (!gotLoop) problems.push(`${vp.name}: infinite-loop never triggered`);
+  await page.waitForTimeout(300);
+  await shot(page, `${vp.name}-loop-wild-1`);
+  const gotWild = await playUntil(`r => (r.round.triggers || []).includes('jokers-wild')`);
+  if (!gotWild) problems.push(`${vp.name}: jokers-wild never triggered`);
+  await page.waitForTimeout(300);
+  await shot(page, `${vp.name}-loop-wild-2`);
+
+  // Q20 regression: each relic box renders exactly one icon svg (no dup on retrigger)
+  const svgCounts = await page.$$eval('.relic-bar .relic', els => els.map(e => e.querySelectorAll('svg').length));
+  if (svgCounts.length === 0 || svgCounts.some(n => n !== 1)) {
+    problems.push(`${vp.name}: relic box svg counts = ${svgCounts.join(',')} (expected all 1)`);
+  }
+  await page.locator('.relic-bar').screenshot({ path: `${OUT}/${vp.name}-relic-box.png` });
+  await page.locator('.deck-btn').screenshot({ path: `${OUT}/${vp.name}-hud-deck-btn.png` });
 
   await page.close();
 }

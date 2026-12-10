@@ -9,6 +9,10 @@ export interface RoundRules {
   allowSameRank: boolean;
   /** ranks may also be ±2 apart (Double Agent) */
   matchTwo: boolean;
+  /** ordered relic effects (run.relics order); `source` = relic id for triggers */
+  comboEffects: { kind: string; source: string }[];
+  endOfRoundEffects: { kind: string; source: string }[];
+  columnEmptiedEffects: { kind: string; source: string }[];
   /** per-column count of visible (face-up) cards from the top; Infinity = all */
   visibleDepth: number[];
   isDisabled: (card: Card, columnIndex: number | null) => boolean;
@@ -153,11 +157,24 @@ export function computeRoundRules(run: RunRulesInput, node: MapNode, _phaseSeed 
   const houseEdge = has('house-edge');
   const dealer = node.bossId === 'dealer' && _phaseSeed === 0;
 
+  const comboEffects: RoundRules['comboEffects'] = [];
+  const endOfRoundEffects: RoundRules['endOfRoundEffects'] = [];
+  const columnEmptiedEffects: RoundRules['columnEmptiedEffects'] = [];
+  for (const id of run.relics) {
+    if (['chip-stack', 'loaded-dice', 'snowball', 'royal-flush', 'straight-shooter'].includes(id))
+      comboEffects.push({ kind: id, source: id });
+    if (['echo', 'cracked-mirror', 'golden-ticket'].includes(id))
+      endOfRoundEffects.push({ kind: id, source: id });
+    if (['sweeper', 'infinite-loop', 'jokers-wild'].includes(id))
+      columnEmptiedEffects.push({ kind: id, source: id });
+  }
+
   const rules: RoundRules = {
     columns,
     wrapAround: mod !== 'no-wrap',
     allowSameRank: has('mirror'),
     matchTwo: has('double-agent'),
+    comboEffects, endOfRoundEffects, columnEmptiedEffects,
     visibleDepth,
     isDisabled: (card, columnIndex) => {
       if (shackledIds?.includes(card.id)) return true;

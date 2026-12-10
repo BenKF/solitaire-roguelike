@@ -197,7 +197,7 @@ export interface ComboBreakdown {
 export function scoreCombo(state: RoundState, combo: Card[] = state.combo): ComboBreakdown {
   const tags: string[] = [];
   let points = 0;
-  let mult = combo.length + state.rules.flatMult;
+  let mult = combo.length;
   combo.forEach((c, i) => {
     points += state.rules.cardPoints(c) + state.rules.cardPointBonus(c);
     mult += state.rules.cardMultBonus(c);
@@ -205,24 +205,36 @@ export function scoreCombo(state: RoundState, combo: Card[] = state.combo): Comb
       points += BALANCE.steelBonusPerCardAfter * (combo.length - 1 - i);
     }
   });
-  if (state.rules.flatMult) tags.push('+1 Chip Stack');
-  if (state.rules.snowball && state.bankedCombos.length) {
-    const bonus = Math.floor(state.bankedCombos[state.bankedCombos.length - 1].cards / 2);
-    if (bonus) { mult += bonus; tags.push(`+${bonus} Snowball`); }
+  // relic effects fire left-to-right in run.relics order: additive Mult at each
+  // relic's position, ×Mult and score-level ×2 applied where that relic sits.
+  let score: number | null = null;
+  for (const e of state.rules.comboEffects) {
+    switch (e.kind) {
+      case 'chip-stack':
+        mult += 1; tags.push('+1 Chip Stack'); break;
+      case 'snowball':
+        if (state.bankedCombos.length) {
+          const bonus = Math.floor(state.bankedCombos[state.bankedCombos.length - 1].cards / 2);
+          if (bonus) { mult += bonus; tags.push(`+${bonus} Snowball`); }
+        }
+        break;
+      case 'royal-flush': {
+        const { bonus } = suitRunInfo(combo);
+        if (bonus) { mult += bonus * BALANCE.royalFlushMult; tags.push(`+${bonus * BALANCE.royalFlushMult} Royal Flush`); }
+        break;
+      }
+      case 'loaded-dice':
+        if (!state.relicState.loadedDice) { mult *= 2; tags.push('×2 Loaded Dice'); }
+        break;
+      case 'straight-shooter':
+        if (hasStraightRun(combo, BALANCE.straightRun)) {
+          score = (score ?? points * mult) * 2;
+          tags.push('×2 Straight');
+        }
+        break;
+    }
   }
-  if (state.rules.royalFlush) {
-    const { bonus } = suitRunInfo(combo);
-    if (bonus) { mult += bonus * BALANCE.royalFlushMult; tags.push(`+${bonus * BALANCE.royalFlushMult} Royal Flush`); }
-  }
-  if (state.rules.loadedDice && !state.relicState.loadedDice) {
-    mult *= 2;
-    tags.push('×2 Loaded Dice');
-  }
-  let score = points * mult;
-  if (state.rules.straightShooter && hasStraightRun(combo, BALANCE.straightRun)) {
-    score *= 2;
-    tags.push('×2 Straight');
-  }
+  score = score ?? points * mult;
   if (state.rules.minComboToScore && combo.length < state.rules.minComboToScore) {
     score = 0;
     tags.push(`needs ${state.rules.minComboToScore}+ cards`);
@@ -242,12 +254,14 @@ export function comboBreakdown(state: RoundState): ComboBreakdown {
 export function bankCombo(state: RoundState) {
   const s = scoreCombo(state).score;
   if (s > 0) {
-    if (state.rules.flatMult) triggered(state, 'chip-stack');
-    if (state.rules.snowball && state.bankedCombos.length) triggered(state, 'snowball');
-    if (state.rules.royalFlush && suitRunInfo(state.combo).bonus) triggered(state, 'royal-flush');
-    if (state.rules.straightShooter && hasStraightRun(state.combo, BALANCE.straightRun)) triggered(state, 'straight-shooter');
+    for (const e of state.rules.comboEffects) {
+      if (e.kind === 'chip-stack') triggered(state, e.source);
+      else if (e.kind === 'snowball' && state.bankedCombos.length) triggered(state, e.source);
+      else if (e.kind === 'royal-flush' && suitRunInfo(state.combo).bonus) triggered(state, e.source);
+      else if (e.kind === 'straight-shooter' && hasStraightRun(state.combo, BALANCE.straightRun)) triggered(state, e.source);
+    }
   }
-  if (state.rules.loadedDice && state.combo.length >= 2) {
+  if (state.rules.comboEffects.some(e => e.kind === 'loaded-dice') && state.combo.length >= 2) {
     if (!state.relicState.loadedDice && s > 0) triggered(state, 'loaded-dice');
     state.relicState.loadedDice = 1;
   }
@@ -263,14 +277,20 @@ export function bankCombo(state: RoundState) {
 
 // ---------------------------------------------------------------- matching
 
+/** effective match reach: 1 + Double Agent(+1) + Bridge on either card(+1) + Leap(+2) */
+export function matchReach(rules: RoundRules, a: Card, b: Card, leapActive = false): number {
+  return 1
+    + (rules.matchTwo ? 1 : 0)
+    + (a.modifier === 'bridge' || b.modifier === 'bridge' ? 1 : 0)
+    + (leapActive ? 2 : 0);
+}
+
 export function cardsMatch(rules: RoundRules, a: Card, b: Card, leapActive = false): boolean {
   if (a.rank === 'joker' || b.rank === 'joker') return true;
   const ra = a.rank as number, rb = b.rank as number;
   const d = Math.min(Math.abs(ra - rb), rules.wrapAround ? 13 - Math.abs(ra - rb) : 99);
-  if (d === 1) return true;
   if (d === 0) return rules.allowSameRank;
-  if (d === 2) return rules.matchTwo || a.modifier === 'bridge' || b.modifier === 'bridge' || leapActive;
-  return false;
+  return d <= matchReach(rules, a, b, leapActive);
 }
 
 export function activeCard(state: RoundState): Card | null {
@@ -313,17 +333,27 @@ export function validMoves(state: RoundState): number[] {
 function takeFromColumn(state: RoundState, columnIndex: number): Card {
   const card = state.columns[columnIndex].pop()!;
   state.cardsPlayed += 1;
-  if (state.columns[columnIndex].length === 0 && !state.columnsCleared[columnIndex]) {
-    state.columnsCleared[columnIndex] = true;
-    if (state.rules.sweeper) { state.moneyEarned += BALANCE.sweeperPerColumn; triggered(state, 'sweeper'); }
-    if (state.rules.jokersWild) {
-      state.columns[columnIndex].push(makeJoker());
-      state.relicState.jokersWild = (state.relicState.jokersWild ?? 0) + 1;
-      triggered(state, 'jokers-wild');
-    } else if (state.rules.infiniteLoop && !state.relicState[`loop${columnIndex}`] && state.stock.length) {
-      state.relicState[`loop${columnIndex}`] = 1;
-      state.columns[columnIndex].push(state.stock.shift()!);
-      triggered(state, 'infinite-loop');
+  if (state.columns[columnIndex].length === 0) {
+    if (!state.columnsCleared[columnIndex]) state.columnsCleared[columnIndex] = true;
+    // column-emptied relics fire left-to-right in relic order; fill effects
+    // only fire while the column is still empty when their turn comes.
+    for (const e of state.rules.columnEmptiedEffects) {
+      const flag = `${e.kind}${columnIndex}`;
+      if (state.relicState[flag]) continue;
+      if (e.kind === 'sweeper') {
+        state.relicState[flag] = 1;
+        state.moneyEarned += BALANCE.sweeperPerColumn;
+        triggered(state, e.source);
+      } else if (e.kind === 'infinite-loop' && state.columns[columnIndex].length === 0 && state.stock.length) {
+        state.relicState[flag] = 1;
+        state.columns[columnIndex].push(state.stock.shift()!);
+        triggered(state, e.source);
+      } else if (e.kind === 'jokers-wild' && state.columns[columnIndex].length === 0) {
+        state.relicState[flag] = 1;
+        state.columns[columnIndex].push(makeJoker());
+        state.relicState.jokersWild = (state.relicState.jokersWild ?? 0) + 1;
+        triggered(state, e.source);
+      }
     }
   }
   return card;
@@ -380,11 +410,13 @@ export function applyEndOfRound(state: RoundState) {
   if (state.over) return;
   bankCombo(state);
   const best = Math.max(0, ...state.bankedCombos.map(b => b.score));
-  if (state.rules.echo && best > 0) { state.roundScore += best; triggered(state, 'echo'); }
-  if (state.rules.crackedMirror && best > 0) { state.roundScore -= Math.floor(best / 2); triggered(state, 'cracked-mirror'); }
-  if (state.rules.goldenTicket && state.columns.every(c => c.length === 0)) {
-    state.roundScore = Math.floor(state.roundScore * 1.5);
-    triggered(state, 'golden-ticket');
+  for (const e of state.rules.endOfRoundEffects) {
+    if (e.kind === 'echo' && best > 0) { state.roundScore += best; triggered(state, e.source); }
+    else if (e.kind === 'cracked-mirror' && best > 0) { state.roundScore -= Math.floor(best / 2); triggered(state, e.source); }
+    else if (e.kind === 'golden-ticket' && state.columns.every(c => c.length === 0)) {
+      state.roundScore = Math.floor(state.roundScore * 1.5);
+      triggered(state, e.source);
+    }
   }
   state.over = true;
 }

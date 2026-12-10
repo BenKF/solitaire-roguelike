@@ -55,10 +55,10 @@ export function RelicBar({ run }: { run: RunState }) {
             onMouseEnter={() => { if (canHover()) tip.open(id); }}
             onMouseLeave={() => { if (canHover()) tip.closeIfUnpinned(id); }}
           >
-            <GameIcon key={fired ? seq : 0} name={r.icon} className={anim} />
+            <GameIcon key={fired ? `icon-${seq}` : 'icon-0'} name={r.icon} className={anim} />
             {st?.counter && (
-              <span className="counter" key={pulsing[id] ?? 0}>
-                <span className={pulsing[id] ? 'counter-pulse' : ''} key={`p${pulsing[id] ?? 0}`}>{st.counter}</span>
+              <span className="counter" key={`ctr-${pulsing[id] ?? 0}`}>
+                <span className={pulsing[id] ? 'counter-pulse' : ''} key={`ctr-p${pulsing[id] ?? 0}`}>{st.counter}</span>
               </span>
             )}
             <Tip open={tip.openId === id} anchor={relicRefs.current[id] ?? null} className="relic-tip">
@@ -88,7 +88,7 @@ export function Hud({ run, onShowDeck }: { run: RunState; onShowDeck: () => void
       <RelicBar run={run} />
       <span className="spacer" />
       <button className="secondary deck-btn" onClick={onShowDeck} title="Your deck">
-        <GameIcon name="flower-playing-cards" /> {run.deck.length}
+        <span className="mini-back" aria-hidden="true" /> {run.deck.length}
       </button>
     </div>
   );

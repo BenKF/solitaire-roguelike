@@ -17,6 +17,6 @@ export const ICON_NAMES = [
   // map nodes
   'joker', 'red-question-mark', 'skull-and-crossbones', 'ogre', 'bed', 'money-bag',
   // HUD / misc
-  'red-heart', 'flower-playing-cards', 'trophy', 'fire',
+  'red-heart', 'trophy', 'fire',
 ] as const;
 export type IconName = typeof ICON_NAMES[number];

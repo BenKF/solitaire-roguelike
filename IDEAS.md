@@ -24,6 +24,15 @@ Status: **Approved** (planned) · **Done** · **Dropped**. IDs are stable; don't
 | Q17 | Transient flashes become fading toasts (~2.5s, keyed on actionSeq); Dealer phase shown persistently | Done |
 | Q18 | Hover lift/brightness + :active press on all interactive elements (hover-capable only) | Done |
 | Q19 | Consumable tray buttons restyled dark + gold border for icon legibility | Done |
+| Q20 | Duplicate relic icon on retrigger — sibling numeric key collision; string-prefixed keys + audit | Done |
+| Q21 | Relic counter badge clipped by relic-bar overflow — compensated padding | Done |
+| Q22 | Relics trigger left-to-right in run.relics order (combo, column-emptied, end-of-round effect lists in RoundRules) | Done |
+| Q23 | Numeric Reach matching (1 + Double Agent + Bridge + Leap×2) replaces boolean ±2 | Done |
+| Q24 | Pack pick-limit: Select disabled on unselected cards once limit reached | Done |
+| Q25 | Card info popup: oblong card via width+height vars, min-width keeps footer one row | Done |
+| Q26 | Picker/deck card outlines darker; selected = green border + check badge; scroll padding fixes clipping | Done |
+| Q27 | HUD deck button uses mini striped card-back instead of emoji | Done |
+| Q28 | Screenshot coverage for all of the above | Done |
 
 ## Relics (R)
 | ID | Name | Effect | Rarity | Status |

@@ -82,7 +82,7 @@ export const RELICS: Relic[] = [
   { id: 'golden-ticket', name: 'Golden Ticket', icon: 'ticket', rarity: 'rare',
     description: 'Clear every column → round score ×1.5.' },
   { id: 'double-agent', name: 'Double Agent', icon: 'detective', rarity: 'rare',
-    description: 'Cards also match two ranks away (±2).' },
+    description: 'Reach +1: cards match up to 1 extra rank away (stacks).' },
   { id: 'royal-flush', name: 'Royal Flush', icon: 'crown', rarity: 'rare',
     description: 'Every run of 3 same-suit cards in a combo: +5 Mult.',
     status: (ctx) => ({ counter: `${ctx.round ? suitRunInfo(ctx.round.combo).trailing : 0}/${BALANCE.royalFlushRun}` }) },

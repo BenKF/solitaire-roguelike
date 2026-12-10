@@ -11,11 +11,13 @@ interface Props {
   selected?: boolean;
   /** extra reason line shown when the card can't be picked */
   note?: string;
+  selectDisabled?: boolean;
+  selectDisabledText?: string;
   onSelect?: () => void;
   onClose: () => void;
 }
 
-export function CardInfoPopup({ card, verb, selected, note, onSelect, onClose }: Props) {
+export function CardInfoPopup({ card, verb, selected, note, selectDisabled, selectDisabledText, onSelect, onClose }: Props) {
   const mod = card.modifier ? MODIFIER_INFO[card.modifier] : null;
   const points = card.rank === 'joker' ? 0 : card.rank;
   return (
@@ -23,7 +25,8 @@ export function CardInfoPopup({ card, verb, selected, note, onSelect, onClose }:
       title={`${rankLabel(card)}${card.suit !== 'joker' ? SUIT_SYMBOL[card.suit] : ' (Joker)'}`}
       footer={<>
         {verb && onSelect && (
-          <button onClick={onSelect}>{selected ? 'Deselect' : verb}</button>
+          <button disabled={selectDisabled} title={selectDisabled ? selectDisabledText : undefined}
+            onClick={onSelect}>{selected ? 'Deselect' : verb}</button>
         )}
         <button className="secondary" onClick={onClose}>Cancel</button>
       </>}>
@@ -34,6 +37,7 @@ export function CardInfoPopup({ card, verb, selected, note, onSelect, onClose }:
       <div className="stat-line"><span>Modifier</span><span>{mod ? `${mod.name}: ${mod.desc}` : card.rank === 'joker' ? 'Joker' : 'No modifier'}</span></div>
       {card.rank === 'joker' && <div className="stat-line"><span>Wild</span><span>Matches anything</span></div>}
       {note && <div className="stat-line"><span>Note</span><span>{note}</span></div>}
+      {selectDisabled && selectDisabledText && <div className="stat-line"><span>Limit</span><span>{selectDisabledText}</span></div>}
     </Modal>
   );
 }

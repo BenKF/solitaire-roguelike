@@ -153,6 +153,8 @@ export function PackModal({ run, dispatch }: { run: RunState; dispatch: (a: Acti
       {info && (
         <CardInfoPopup card={info} verb="Take"
           selected={staged.includes(info.id)}
+          selectDisabled={!staged.includes(info.id) && staged.length >= need}
+          selectDisabledText={`You can keep ${need} — deselect one first`}
           onSelect={() => {
             if (need === 1) {
               dispatch({ type: 'PACK_PICK', cardId: info.id });

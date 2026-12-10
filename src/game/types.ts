@@ -35,7 +35,7 @@ export const MODIFIER_INFO: Record<CardModifier, { name: string; badge: string; 
   gold: { name: 'Gold', badge: '£', desc: '+£3 when played' },
   steel: { name: 'Steel', badge: '⛨', desc: '+5 Points per card after it in the combo' },
   wildsuit: { name: 'Wild Suit', badge: '🌈', desc: 'Counts as every suit (suit relics & suit runs)' },
-  bridge: { name: 'Bridge', badge: '±2', desc: 'Matches ranks ±2 away too' },
+  bridge: { name: 'Bridge', badge: '±2', desc: 'Reach +1 when this card is involved (stacks)' },
   clock: { name: 'Clock', badge: '⏱', desc: 'When played, returns a spent card to the draw pile' },
   mega: { name: 'Mega Joker', badge: '★', desc: 'Wild joker, +4 Mult' },
 };

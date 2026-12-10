@@ -62,6 +62,8 @@ button.secondary { background: linear-gradient(180deg, #6b4a2a, var(--wood)); co
 .relic-bar {
   display: flex; gap: 6px; flex-wrap: nowrap;
   overflow-x: auto; max-width: 40vw; scrollbar-width: none;
+  /* room for the counter badge under each relic without growing the HUD */
+  padding: 7px 7px; margin: -7px -7px;
 }
 .relic-bar::-webkit-scrollbar { display: none; }
 .hud .deck-btn { flex-shrink: 0; white-space: nowrap; }
@@ -272,7 +274,7 @@ button.secondary { background: linear-gradient(180deg, #6b4a2a, var(--wood)); co
 .modal-body { overflow-y: auto; min-height: 0; flex: 1; }
 .modal-foot { margin-top: 12px; flex-shrink: 0; justify-content: center; }
 .deck-grid .card { cursor: default; }
-.deck-grid .card.removable { cursor: pointer; outline: 2px solid #c33; }
+.deck-grid .card.removable { cursor: pointer; outline: 2px solid #6b4a12; }
 .suit-group h4 { margin: 8px 0 4px; color: var(--gold); }
 .suit-cards { display: flex; flex-wrap: wrap; gap: 6px; }
 .result-big { font-size: clamp(28px, 7vw, 48px); color: var(--gold); text-align: center; }
@@ -307,14 +309,25 @@ button.secondary { background: linear-gradient(180deg, #6b4a2a, var(--wood)); co
 .door .card.back { transition: transform .12s ease; }
 
 /* Q13: card info popup + selection marker */
-.card-info { text-align: center; max-width: 260px; }
-.selected-wrap .card { outline: 3px solid #7ee081; box-shadow: 0 0 12px #7ee08188; }
-.selected-wrap { display: inline-block; }
+.card-info { text-align: center; min-width: min(300px, calc(100vw - 24px)); }
+.card-info .modal-foot { flex-wrap: nowrap; }
+.card-info .modal-foot button { padding-left: 12px; padding-right: 12px; }
+.selected-wrap { display: inline-block; position: relative; }
+.selected-wrap .card { outline: 2px solid #4caf50; box-shadow: none; }
+.selected-wrap::after {
+  content: '✓'; position: absolute; top: -6px; right: -6px; z-index: 3;
+  background: #2e7d32; color: #fff; border-radius: 999px;
+  width: 18px; height: 18px; font-size: 12px; line-height: 18px; text-align: center;
+}
 
 .link-btn { background: none; border: none; color: var(--cream); opacity: .7; text-decoration: underline; font-size: 13px; cursor: pointer; padding: 4px; }
 
 /* Q13 rework: enlarged card inside the info popup without overflow */
-.card-info-card { --card-w: clamp(72px, 24vw, 96px); display: flex; justify-content: center; margin: 6px 0 10px; }
+.card-info-card {
+  --card-w: clamp(72px, 24vw, 96px);
+  --card-h: calc(var(--card-w) * 1.45);
+  display: flex; justify-content: center; margin: 6px 0 10px;
+}
 
 /* compact HUD labels on narrow screens */
 .hud-compact { display: none; }
@@ -366,3 +379,14 @@ button:not(:disabled):active,
   text-shadow: none;
 }
 .tray-btn:disabled { background: linear-gradient(180deg, #1a2b1f, #0f1a13); }
+
+/* playable outlines inside scrollable pickers: darker + inner pad so nothing clips */
+.suit-cards .card.playable, .pack-cards .card.playable { outline: 2px solid #6b4a12; }
+.modal-body { padding: 4px; }
+
+/* mini striped card-back used for the HUD deck button */
+.mini-back {
+  display: inline-block; width: 1.05em; height: 1.45em; border-radius: 2px;
+  background: repeating-linear-gradient(45deg, #7a1f1f 0 3px, #962626 3px 6px);
+  border: 1.5px solid #e8dcc0; vertical-align: -0.25em;
+}

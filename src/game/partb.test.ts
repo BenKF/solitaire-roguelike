@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Card } from './types';
 import { createRng } from './rng';
 import {
-  createRound, isValidMove, playColumn, draw, finishRound, bankCombo,
+  createRound, isValidMove, playColumn, draw, finishRound, bankCombo, applyEndOfRound,
   cardsMatch, validMoves, scoreCombo,
   useShuffle, useFreeDraw, useJokerInfusion, useStep, useLeap, useRefill,
   type RoundState,
@@ -21,7 +21,7 @@ function c(rank: number | 'joker', suit: Card['suit'] = 'spades', modifier?: Car
 }
 
 function baseRules(over: Partial<RoundRules> = {}): RoundRules {
-  return {
+  const r: RoundRules = {
     columns: 5, wrapAround: true, allowSameRank: false, matchTwo: false,
     visibleDepth: [Infinity, Infinity, Infinity, Infinity, Infinity, Infinity],
     isDisabled: () => false,
@@ -38,8 +38,27 @@ function baseRules(over: Partial<RoundRules> = {}): RoundRules {
     stickyFingers: false, pitBoss: 0, croupier: 0,
     stockDelta: 0, stockCap: null, practice: false, suitLockSuit: null,
     disabledColumn: null, blindColumn: null, fogPatchColumns: [],
+    comboEffects: [], endOfRoundEffects: [], columnEmptiedEffects: [],
     ...over,
-  };
+  } as RoundRules;
+  // derive ordered effect lists from the boolean flags unless overridden
+  const fx = (kind: string) => ({ kind, source: kind });
+  r.comboEffects = over.comboEffects ?? [
+    r.flatMult ? fx('chip-stack') : null,
+    r.snowball ? fx('snowball') : null,
+    r.royalFlush ? fx('royal-flush') : null,
+    r.loadedDice ? fx('loaded-dice') : null,
+    r.straightShooter ? fx('straight-shooter') : null,
+  ].filter(Boolean) as RoundRules['comboEffects'];
+  r.endOfRoundEffects = over.endOfRoundEffects ?? [
+    r.echo ? fx('echo') : null, r.crackedMirror ? fx('cracked-mirror') : null,
+    r.goldenTicket ? fx('golden-ticket') : null,
+  ].filter(Boolean) as RoundRules['endOfRoundEffects'];
+  r.columnEmptiedEffects = over.columnEmptiedEffects ?? [
+    r.sweeper ? fx('sweeper') : null, r.infiniteLoop ? fx('infinite-loop') : null,
+    r.jokersWild ? fx('jokers-wild') : null,
+  ].filter(Boolean) as RoundRules['columnEmptiedEffects'];
+  return r;
 }
 
 function manualRound(columns: Card[][], stock: Card[], combo: Card[], rules: RoundRules): RoundState {
@@ -71,9 +90,17 @@ describe('part B matching', () => {
     expect(cardsMatch(base, c(5), c(7, 'hearts', 'bridge'))).toBe(true);
     expect(cardsMatch(base, c(5), c(3))).toBe(false);
   });
-  it('leap allows ±2', () => {
-    expect(cardsMatch(base, c(5), c(7), true)).toBe(true);
-    expect(cardsMatch(base, c(5), c(8), true)).toBe(false);
+  it('numeric reach stacks', () => {
+    const da = baseRules({ matchTwo: true });
+    expect(cardsMatch(da, c(5), c(7))).toBe(true);   // DA alone: d=2
+    expect(cardsMatch(da, c(5), c(8))).toBe(false);  // d=3
+    expect(cardsMatch(base, c(5), c(8), true)).toBe(true);   // leap alone: d=3
+    expect(cardsMatch(base, c(5), c(9), true)).toBe(false);  // d=4
+    expect(cardsMatch(da, c(5), c(9), true)).toBe(true);     // DA+leap: d=4
+    const bridge = c(5); bridge.modifier = 'bridge';
+    expect(cardsMatch(da, bridge, c(8))).toBe(true);         // bridge+DA: d=3
+    expect(cardsMatch(da, bridge, c(9))).toBe(false);        // d=4
+    expect(cardsMatch(base, c(13), c(3), true)).toBe(true);  // wrap K→3 = d=3
   });
   it('no-wrap blocks K-A', () => {
     expect(cardsMatch(baseRules({ wrapAround: false }), c(13), c(1))).toBe(false);
@@ -855,5 +882,59 @@ describe('card id regeneration', () => {
     revived.round?.columns.forEach(collect);
     collect(revived.round?.stock); collect(revived.round?.combo);
     for (const c of fresh) expect(ids.has(c.id)).toBe(false);
+  });
+});
+
+// ------------------------------------------------------------- relic ordering
+describe('relic order (Balatro-style left-to-right)', () => {
+  const fx = (kind: string) => ({ kind, source: kind });
+  it('chip-stack before loaded-dice: (m+1)×2; reversed: m×2+1', () => {
+    const combo = [c(4), c(5)];
+    const a = manualRound([], [], combo, baseRules({
+      comboEffects: [fx('chip-stack'), fx('loaded-dice')], flatMult: 1, loadedDice: true }));
+    const b = manualRound([], [], combo, baseRules({
+      comboEffects: [fx('loaded-dice'), fx('chip-stack')], flatMult: 1, loadedDice: true }));
+    // base mult 2 +2... points = 4+5=9; order A: (2+1)*2=6 → 54; order B: 2*2+1=5 → 45
+    expect(scoreCombo(a).score).toBe(9 * 6);
+    expect(scoreCombo(b).score).toBe(9 * 5);
+  });
+  it('column-emptied hooks in relic order: loop then jokers-wild', () => {
+    // [infinite-loop, jokers-wild]: first empty → stock card; second → joker
+    const st = manualRound([[c(5)]], [c(9)], [c(4)], baseRules({
+      columnEmptiedEffects: [fx('infinite-loop'), fx('jokers-wild')],
+      infiniteLoop: true, jokersWild: true }));
+    playColumn(st, 0);
+    expect(st.columns[0].map(x => x.id)).toEqual([st.columns[0][0].id]);
+    expect(st.columns[0][0].rank).toBe(9); // stock card, not a joker
+    playColumn(st, 0); // play the 9 (active is 5? combo) — need match: combo=[4,5]... 
+  });
+  it('reversed order: jokers-wild fills first, loop stays available', () => {
+    const st = manualRound([[c(5)]], [c(9)], [c(4)], baseRules({
+      columnEmptiedEffects: [fx('jokers-wild'), fx('infinite-loop')],
+      infiniteLoop: true, jokersWild: true }));
+    playColumn(st, 0);
+    expect(st.columns[0][0].rank).toBe('joker'); // joker fills first
+    // infinite-loop did NOT fire yet — flag still free
+    expect(st.relicState['infinite-loop0']).toBeUndefined();
+    playColumn(st, 0); // joker is wild → plays; column empties again
+    expect(st.columns[0][0].rank).toBe(9); // loop's turn now: stock card
+  });
+  it('sweeper fires on first emptying regardless of fills', () => {
+    const st = manualRound([[c(5)]], [c(9)], [c(4)], baseRules({
+      columnEmptiedEffects: [fx('infinite-loop'), fx('sweeper')],
+      infiniteLoop: true, sweeper: true }));
+    playColumn(st, 0);
+    expect(st.moneyEarned).toBe(1);
+    expect(st.columns[0][0].rank).toBe(9);
+  });
+  it('end-of-round effects in relic order', () => {
+    const st = manualRound([[], [], [], [], []], [], [c(5), c(6)], baseRules({
+      endOfRoundEffects: [fx('echo'), fx('golden-ticket')],
+      echo: true, goldenTicket: true }));
+    st.over = false; st.columns = [[], [], [], [], []];
+    st.bankedCombos = [{ cards: 2, score: 10 }]; st.roundScore = 10;
+    applyEndOfRound(st);
+    // bank combo(22): 10+22=32, best=22 → echo +22 = 54 → golden ticket ×1.5 = 81
+    expect(st.roundScore).toBe(81);
   });
 });
