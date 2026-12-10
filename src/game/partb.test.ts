@@ -4,7 +4,7 @@ import { createRng } from './rng';
 import {
   createRound, isValidMove, playColumn, draw, finishRound, bankCombo, applyEndOfRound,
   cardsMatch, validMoves, scoreCombo,
-  useShuffle, useFreeDraw, useJokerInfusion, useStep, useLeap, useRefill,
+  useReverse, useFreeDraw, useJokerInfusion, useStep, useLeap, useRefill,
   type RoundState,
 } from './round';
 import type { RoundRules } from './rules';
@@ -400,18 +400,15 @@ describe('stock delta / cap deal sizes', () => {
 
 // ---------------------------------------------------------------- consumables
 describe('consumables', () => {
-  it('shuffle reshuffles a non-empty column only', () => {
+  it('reverse puts the old bottom card on top, refuses <2-card columns', () => {
     const col = [c(2), c(3), c(4), c(5)];
     const st = manualRound([col, []], [c(9)], [c(3)], baseRules());
-    expect(useShuffle(st, 1)).toBe(false);
-    const before = col.map(x => x.id).join();
-    let shuffled = false;
-    for (let s = 1; s < 20 && !shuffled; s++) {
-      st.rng = createRng(s);
-      useShuffle(st, 0);
-      shuffled = st.columns[0].map(x => x.id).join() !== before;
-    }
-    expect(shuffled).toBe(true);
+    expect(useReverse(st, 1)).toBe(false); // empty column
+    const st2 = manualRound([[c(7)]], [c(9)], [c(3)], baseRules());
+    expect(useReverse(st2, 0)).toBe(false); // single card
+    const ids = col.map(x => x.id);
+    expect(useReverse(st, 0)).toBe(true);
+    expect(st.columns[0].map(x => x.id)).toEqual([...ids].reverse());
     expect(st.columns[0].length).toBe(4);
   });
   it('free draw joins the combo without banking', () => {
@@ -818,8 +815,8 @@ describe('canUseConsumable', () => {
     expect(canUseConsumable(base(), 'joker-infusion').ok).toBe(true);
     expect(canUseConsumable(base(), 'free-draw').ok).toBe(true);
     expect(canUseConsumable(manualRound([[c(5)]], [], [c(4)], baseRules()), 'free-draw').ok).toBe(false);
-    expect(canUseConsumable(manualRound([[c(5)]], [c(9)], [c(4)], baseRules()), 'shuffle').ok).toBe(false); // no column ≥2
-    expect(canUseConsumable(base(), 'shuffle').ok).toBe(true);
+    expect(canUseConsumable(manualRound([[c(5)]], [c(9)], [c(4)], baseRules()), 'reverse').ok).toBe(false); // no column ≥2
+    expect(canUseConsumable(base(), 'reverse').ok).toBe(true);
     expect(canUseConsumable(manualRound([[c(5)]], [c(9)], [c('joker', 'joker')], baseRules()), 'step').ok).toBe(false);
     expect(canUseConsumable(base(), 'step').ok).toBe(true);
     const leaped = base(); leaped.leapActive = true;
@@ -831,7 +828,7 @@ describe('canUseConsumable', () => {
     expect(canUseConsumable(base(), 'refill').ok).toBe(true);
   });
   it('engine refuses no-ops', () => {
-    expect(useShuffle(manualRound([[c(5)]], [c(9)], [c(4)], baseRules()), 0)).toBe(false); // 1-card column
+    expect(useReverse(manualRound([[c(5)]], [c(9)], [c(4)], baseRules()), 0)).toBe(false); // 1-card column
     const leaped = manualRound([[c(5)]], [c(9)], [c(4)], baseRules());
     leaped.leapActive = true;
     expect(useLeap(leaped)).toBe(false);

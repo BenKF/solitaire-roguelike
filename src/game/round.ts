@@ -552,7 +552,7 @@ export function isCardFaceDown(state: RoundState, card: Card, columnIndex: numbe
 export function canUseConsumable(state: RoundState, id: ConsumableId): { ok: boolean; reason?: string } {
   if (state.over) return { ok: false, reason: 'Round is over' };
   switch (id) {
-    case 'shuffle':
+    case 'reverse':
       return state.columns.some(c => c.length >= 2)
         ? { ok: true } : { ok: false, reason: 'No column has 2+ cards' };
     case 'free-draw':
@@ -574,11 +574,11 @@ export function canUseConsumable(state: RoundState, id: ConsumableId): { ok: boo
   }
 }
 
-export function useShuffle(state: RoundState, columnIndex: number): boolean {
+export function useReverse(state: RoundState, columnIndex: number): boolean {
   beginAction(state);
   const col = state.columns[columnIndex];
   if (state.over || !col || col.length < 2) return false;
-  shuffle(state.rng, col);
+  col.reverse();
   return true;
 }
 

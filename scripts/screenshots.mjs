@@ -240,6 +240,8 @@ for (const vp of VIEWPORTS) {
   await shot(page, `${vp.name}-pack-limit`);
   await page.locator('.card-info button').filter({ hasText: 'Cancel' }).click();
   await dispatch(page, { type: 'PACK_SKIP' });
+  await page.waitForFunction(() => window.__run.packOpen === null);
+  await shot(page, `${vp.name}-shop-sold`);
 
   // buy the consumable, then use the tray in the next round
   await dispatch(page, { type: 'BUY_CONSUMABLE' });
@@ -366,6 +368,29 @@ for (const vp of VIEWPORTS) {
     await shot(page, `${vp.name}-consumable-disabled`);
     await page.locator('.tray-pop button').filter({ hasText: 'Cancel' }).click();
   } else problems.push(`${vp.name}: no round node for infusion`);
+
+  // Q30: Reverse consumable — column order flips, bottom card on top
+  await craftSave(`save => {
+    const flat = save.map.floors.flat();
+    const reach = (${REACHABLE})(save);
+    const n = flat.find(x => reach.includes(x.id));
+    if (n) { n.type = 'round'; n.bossId = undefined; n.eventId = undefined; n.cleared = false; }
+    save.consumables = ['reverse'];
+  }`);
+  const revRound = await reachableNodeId(`n => n.type === 'round'`);
+  if (revRound) {
+    await dispatch(page, { type: 'SELECT_NODE', nodeId: revRound });
+    await page.waitForFunction(() => window.__run.phase === 'round');
+    const before = await page.evaluate(() => window.__run.round.columns[0].map(c => c.id));
+    await shot(page, `${vp.name}-reverse-before`);
+    await dispatch(page, { type: 'USE_CONSUMABLE', index: 0, column: 0 });
+    await page.waitForTimeout(300);
+    const after = await page.evaluate(() => window.__run.round.columns[0].map(c => c.id));
+    if (JSON.stringify(after) !== JSON.stringify([...before].reverse())) {
+      problems.push(`${vp.name}: reverse did not reverse column 0 (${before} -> ${after})`);
+    }
+    await shot(page, `${vp.name}-reverse-after`);
+  } else problems.push(`${vp.name}: no round node for reverse`);
 
   // deck picker modal (pinned header/footer) + alter step with current suit disabled
   await craftSave(`save => {

@@ -42,7 +42,7 @@ import Rock from '~icons/noto/rock';
 import HoneyPot from '~icons/noto/honey-pot';
 import Receipt from '~icons/noto/receipt';
 import BrokenHeart from '~icons/noto/broken-heart';
-import ShuffleTracksButton from '~icons/noto/shuffle-tracks-button';
+import UpDownArrow from '~icons/noto/up-down-arrow';
 import WrappedGift from '~icons/noto/wrapped-gift';
 import ClownFace from '~icons/noto/clown-face';
 import Footprints from '~icons/noto/footprints';
@@ -104,7 +104,7 @@ export const ICONS: Record<IconName, IconComponent> = {
   'honey-pot': HoneyPot,
   'receipt': Receipt,
   'broken-heart': BrokenHeart,
-  'shuffle-tracks-button': ShuffleTracksButton,
+  'up-down-arrow': UpDownArrow,
   'wrapped-gift': WrappedGift,
   'clown-face': ClownFace,
   'footprints': Footprints,

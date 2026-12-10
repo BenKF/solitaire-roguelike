@@ -17,7 +17,9 @@ const SERVICE_INFO: Record<string, { name: string; desc: string }> = {
 };
 
 const wiggle = (e: React.PointerEvent<HTMLDivElement>) => {
-  e.currentTarget.classList.add('icon-wiggle');
+  const el = e.currentTarget;
+  if (el.classList.contains('sold') || el.querySelector('button:disabled,[aria-disabled="true"]')) return;
+  el.classList.add('icon-wiggle');
 };
 const wiggleEnd = (e: React.AnimationEvent<HTMLDivElement>) => {
   e.currentTarget.classList.remove('icon-wiggle');
@@ -52,6 +54,8 @@ export function ShopView({ run, dispatch }: { run: RunState; dispatch: (a: Actio
         })}
         {shop.relics.length === 0 && <p>Nothing left to sell…</p>}
       </div>
+      <div className="shop-groups">
+      <div className="shop-group">
       <h3>Packs</h3>
       <div className="shop-grid">
         {shop.packs.map((p, i) => {
@@ -73,6 +77,11 @@ export function ShopView({ run, dispatch }: { run: RunState; dispatch: (a: Actio
             </div>
           );
         })}
+      </div>
+      </div>
+      <div className="shop-group">
+      <h3>Consumable</h3>
+      <div className="shop-grid">
         <div className={`shop-item ${shop.consumable.sold ? 'sold' : ''}`} onPointerDown={wiggle} onAnimationEnd={wiggleEnd}>
           {shop.saleKey === 'consumable:0' && <span className="sale-tag">SALE</span>}
           <div className="relic-icon"><GameIcon name={cInfo.icon} size={1.6} /></div>
@@ -89,6 +98,8 @@ export function ShopView({ run, dispatch }: { run: RunState; dispatch: (a: Actio
                   : `${shop.saleKey === 'consumable:0' ? '' : ''}£${priceFor(run, shop, 'consumable:0', shop.consumable.price)}`}
               </button>}
         </div>
+      </div>
+      </div>
       </div>
       <h3>Services</h3>
       <div className="row" style={{ flexWrap: 'wrap' }}>

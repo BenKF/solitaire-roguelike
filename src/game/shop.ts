@@ -7,10 +7,10 @@ import type { Rng } from './rng';
 import { nextInt, pick } from './rng';
 
 export type ServiceId = 'remove' | 'upgrade' | 'copy' | 'alter';
-export type ConsumableId = 'shuffle' | 'free-draw' | 'joker-infusion' | 'step' | 'leap' | 'refill';
+export type ConsumableId = 'reverse' | 'free-draw' | 'joker-infusion' | 'step' | 'leap' | 'refill';
 
 export const CONSUMABLES: { id: ConsumableId; name: string; icon: IconName; desc: string }[] = [
-  { id: 'shuffle', name: 'Shuffle', icon: 'shuffle-tracks-button', desc: 'Reshuffle one column of your choice.' },
+  { id: 'reverse', name: 'Reverse', icon: 'up-down-arrow', desc: 'Reverse the order of one column: the bottom card becomes the top.' },
   { id: 'free-draw', name: 'Free Draw', icon: 'wrapped-gift', desc: 'Draw a card that joins your combo instead of banking it.' },
   { id: 'joker-infusion', name: 'Joker Infusion', icon: 'clown-face', desc: 'A fresh Joker joins your combo.' },
   { id: 'step', name: 'Step', icon: 'footprints', desc: "Add a card of the active card's suit one rank up or down." },

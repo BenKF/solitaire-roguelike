@@ -10,7 +10,7 @@ export const ICON_NAMES = [
   'sparkles', 'repeat-button', 'house', 'crab', 'scroll', 'firecracker', 'hole',
   'rock', 'honey-pot', 'receipt', 'broken-heart',
   // consumables
-  'shuffle-tracks-button', 'wrapped-gift', 'clown-face', 'footprints',
+  'up-down-arrow', 'wrapped-gift', 'clown-face', 'footprints',
   'kangaroo', 'magic-wand',
   // packs
   'envelope', 'package',

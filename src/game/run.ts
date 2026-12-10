@@ -9,7 +9,7 @@ import {
 import { computeRoundRules } from './rules';
 import {
   createRound, draw, playColumn, isRoundOver, finishRound,
-  useShuffle, useFreeDraw, useJokerInfusion, useStep, useLeap, useRefill,
+  useReverse, useFreeDraw, useJokerInfusion, useStep, useLeap, useRefill,
   type RoundState, type RoundResult,
 } from './round';
 import {
@@ -572,7 +572,7 @@ export function reducer(run: RunState, action: Action): RunState {
       if (!id) return run;
       let ok = false;
       switch (id) {
-        case 'shuffle': ok = action.column != null && useShuffle(run.round, action.column); break;
+        case 'reverse': ok = action.column != null && useReverse(run.round, action.column); break;
         case 'free-draw': ok = useFreeDraw(run.round); break;
         case 'joker-infusion': ok = useJokerInfusion(run.round); break;
         case 'step': ok = action.dir != null && useStep(run.round, action.dir); break;
@@ -801,7 +801,7 @@ export { reachableNodes, bossById, eventDefFor };
 /** Deep-clone mutable run state (round rules are shared by reference — they are
  *  computed once per round and treated as immutable). */
 const CONSUMABLE_USE_MSG: Record<ConsumableId, string> = {
-  'shuffle': 'column reshuffled!',
+  'reverse': 'column reversed!',
   'free-draw': 'the drawn card joins your combo!',
   'joker-infusion': 'a Joker joins your combo!',
   'step': 'a card joins your combo!',

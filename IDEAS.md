@@ -33,6 +33,12 @@ Status: **Approved** (planned) · **Done** · **Dropped**. IDs are stable; don't
 | Q26 | Picker/deck card outlines darker; selected = green border + check badge; scroll padding fixes clipping | Done |
 | Q27 | HUD deck button uses mini striped card-back instead of emoji | Done |
 | Q28 | Screenshot coverage for all of the above | Done |
+| Q29 | "Stock" → "draw pile" in all player-facing strings; new How to play list | Done |
+| Q30 | Shuffle consumable → Reverse (bottom card becomes top); save migration; up-down-arrow icon | Done |
+| Q31 | No icon wiggle on sold/disabled/unaffordable shop items (CSS + pointerdown guard) | Done |
+| Q32 | Shop item buttons bottom-aligned, equal heights per row | Done |
+| Q33 | Global user-select none + contextmenu suppression (prod only) + no icon dragging | Done |
+| Q34 | Shop layout: Packs + Consumable groups side-by-side with own headings, wrap on narrow | Done |
 
 ## Relics (R)
 | ID | Name | Effect | Rarity | Status |
@@ -118,7 +124,7 @@ Status: **Approved** (planned) · **Done** · **Dropped**. IDs are stable; don't
 | S3 | Change a card's suit or rank ±1 | Done |
 | S4 | Vouchers | Dropped |
 | S5 | Consumables (2 slots, one random consumable per shop) | Done |
-| S5a | Shuffle: reshuffle one column | Done |
+| S5a | Reverse: reverse the order of one column | Done |
 | S5b | Free Draw: draw without ending your combo | Done |
 | S5c | Joker Infusion: add a Joker to the current combo (expensive) | Done |
 | S5d | Step: add a spawned next/previous-rank card to the combo | Done |

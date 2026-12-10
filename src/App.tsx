@@ -31,6 +31,9 @@ function loadSave(): SavePayload | null {
     run.relics = (run.relics ?? []).filter(id => id !== 'lantern');
     run.relicOffers = (run.relicOffers ?? []).filter(id => id !== 'lantern');
     run.relicState = run.relicState ?? {};
+    // retired consumable id: shuffle → reverse
+    run.consumables = (run.consumables ?? []).map(id => (id as string) === 'shuffle' ? 'reverse' : id);
+    if ((run.shop?.consumable?.consumable as string | undefined) === 'shuffle') run.shop!.consumable.consumable = 'reverse';
     if (run.shop) {
       run.shop.relics = (run.shop.relics ?? []).filter(s => s.relic?.id !== 'lantern');
     }
@@ -125,12 +128,12 @@ export default function App() {
           <div className="panel how-to" style={{ marginTop: 24 }}>
             <h3 style={{ marginTop: 0, color: 'var(--gold)' }}>How to play</h3>
             <ul>
-              <li>Cards are dealt into columns. The top card of the stock starts your combo.</li>
-              <li>Play a column's <b>top card</b> if its rank is one above or below the active card (K wraps to A).</li>
-              <li>Combo score = <b>Points × Mult</b> — longer combos multiply harder.</li>
-              <li>Tap the stock to draw (banks your combo) when stuck.</li>
-              <li>Beat the target score or lose a life. Spend winnings on relics and cards.</li>
-              <li>Choose your path through 3 acts to the final boss.</li>
+              <li>Score points by making <b>combos</b> of consecutive cards. Draw from the draw pile if you get stuck.</li>
+              <li>Tap the <b>top card of any column</b> if it's one higher or lower than your last combo card (K and A connect).</li>
+              <li>Combo score = <b>Points × Mult</b>. Points are the card values added up; Mult goes up with every card you add.</li>
+              <li>Drawing a card ends your combo and starts a new one.</li>
+              <li>Beat the target score to win the round, or lose a life. Cards left in the draw pile earn you £.</li>
+              <li>Spend £ on relics, card packs and consumables, then pick your path to the boss.</li>
             </ul>
           </div>
         </div>
@@ -190,7 +193,7 @@ export default function App() {
             <div className="result-big">{run.result.success ? 'Round Cleared' : 'Busted'}</div>
             {run.result.phoenixSaved && <p style={{ color: '#ffb347' }}><GameIcon name="phoenix" /> Phoenix saved you — no life lost.</p>}
             <div className="stat-line"><span>Score</span><span>{run.result.score}{run.result.target > 0 ? ` / ${run.result.target}` : ''}</span></div>
-            <div className="stat-line"><span>Stock left</span><span>{run.result.stockLeft} (+£{run.result.stockLeft * BALANCE.rewardPerStockCard})</span></div>
+            <div className="stat-line"><span>Draw pile left</span><span>{run.result.stockLeft} (+£{run.result.stockLeft * BALANCE.rewardPerStockCard})</span></div>
             {run.result.success && (
               <div className="stat-line">
                 <span>{run.result.miniboss ? 'Mini-boss bonus' : run.result.winBonus === BALANCE.bossWinBonus ? 'Boss bonus' : 'Win bonus'}</span>

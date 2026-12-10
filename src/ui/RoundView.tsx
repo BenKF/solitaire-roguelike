@@ -17,7 +17,7 @@ export function RoundView({ round, consumables = [], dispatch }: {
   const bd = comboBreakdown(round);
   const [pop, setPop] = useState(0);
   const [pending, setPending] = useState<number | null>(null); // consumable index
-  const [awaitCol, setAwaitCol] = useState(false);            // shuffle: pick a column
+  const [awaitCol, setAwaitCol] = useState(false);            // reverse: pick a column
   useEffect(() => { setPop(p => p + 1); }, [round.roundScore]);
   const comboRef = useRef<HTMLDivElement>(null);
   // keep the newest combo card in view when the row overflows
@@ -125,7 +125,7 @@ export function RoundView({ round, consumables = [], dispatch }: {
                       <button disabled={!chk.ok} onClick={() => useConsumable({ dir: -1 })}>▼ −1</button>
                       <button disabled={!chk.ok} onClick={() => useConsumable({ dir: 1 })}>▲ +1</button>
                     </div>
-                  ) : pendingId === 'shuffle' ? (
+                  ) : pendingId === 'reverse' ? (
                     awaitCol
                       ? <div style={{ fontSize: 12 }}>Tap a column…</div>
                       : <button disabled={!chk.ok} onClick={() => setAwaitCol(true)}>Use</button>

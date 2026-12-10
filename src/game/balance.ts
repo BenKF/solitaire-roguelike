@@ -44,7 +44,7 @@ export const BALANCE = {
   upgradePrice: 8,
   copyPrice: 8,
   alterPrice: 5,
-  consumablePrices: { shuffle: 4, 'free-draw': 5, 'joker-infusion': 14, step: 6, leap: 5, refill: 6 } as Record<string, number>,
+  consumablePrices: { reverse: 4, 'free-draw': 5, 'joker-infusion': 14, step: 6, leap: 5, refill: 6 } as Record<string, number>,
   consumableSlots: 2,
   taxManMult: 1.25,
   clearanceDiscount: 0.5,

@@ -13,6 +13,7 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+img, svg { -webkit-user-drag: none; }
 body {
   font-family: var(--font-display);
   color: #f3e9c8;
@@ -260,6 +261,12 @@ button.secondary { background: linear-gradient(180deg, #6b4a2a, var(--wood)); co
   background: #0005; border: 1px solid var(--gold-dark); border-radius: 12px; padding: 10px;
   width: 130px;
 }
+.shop-grid { align-items: stretch; }
+.shop-item > :last-child { margin-top: auto; }
+.shop-groups { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; align-items: stretch; }
+.shop-group { display: flex; flex-direction: column; align-items: center; }
+.shop-group > .shop-grid { flex: 1; }
+.shop-group h3 { margin-bottom: 4px; }
 .shop-item.sold { opacity: .45; }
 .shop-item .relic-icon { font-size: 34px; }
 .shop-item .desc { font-size: 12px; text-align: center; min-height: 3em; }
@@ -292,12 +299,12 @@ button.secondary { background: linear-gradient(180deg, #6b4a2a, var(--wood)); co
 .counter-pulse { display: inline-block; animation: pulse .4s ease; }
 @media (hover: hover) {
   .relic:hover .game-icon, .map-node:hover .game-icon, .tray-btn:hover .game-icon,
-  .shop-item:hover .relic-icon .game-icon { animation: wiggle .4s ease; }
+  .shop-item:not(.sold):not(:has(> button:disabled)):hover .relic-icon .game-icon { animation: wiggle .4s ease; }
 }
 @media (prefers-reduced-motion: reduce) {
   .icon-wiggle .game-icon, .icon-wiggle.game-icon, .icon-bounce, .icon-shake,
   .counter-pulse, .relic:hover .game-icon, .map-node:hover .game-icon,
-  .tray-btn:hover .game-icon, .shop-item:hover .relic-icon .game-icon { animation: none !important; }
+  .tray-btn:hover .game-icon, .shop-item:not(.sold):hover .relic-icon .game-icon { animation: none !important; }
 }
 
 /* Q12: centred relic titles everywhere relic cards are shown */
