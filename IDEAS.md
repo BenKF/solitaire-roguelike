@@ -13,6 +13,13 @@ Status: **Approved** (planned) · **Done** · **Dropped**. IDs are stable; don't
 | Q6 | Joker cards: remove corner stars, keep the centre star | Done |
 | Q7 | Used-up relics greyed out; progress relics show a counter | Done |
 | Q8 | This tracker | Done |
+| Q9 | Noto emoji SVG icons everywhere via unplugin-icons (build-time, offline); CSS wiggle/bounce/shake/counter-pulse motion; Credits modal + THIRD_PARTY_NOTICES | Done |
+| Q10 | Map popovers: no target score; distinct title/body per node type | Done |
+| Q11 | Custom SVG favicon + apple-touch-icon + theme-color | Done |
+| Q12 | Relic names centre-aligned in shop/reward cards | Done |
+| Q13 | Card info popup (points + modifier description) before picking everywhere; Select/Deselect staging for multi-pick | Done |
+| Q14 | Unique consumable icons (part of Q9 assignments) | Done |
+| Q15 | Screenshot script updated for popup flows + new shots | Done |
 
 ## Relics (R)
 | ID | Name | Effect | Rarity | Status |

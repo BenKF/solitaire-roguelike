@@ -76,6 +76,10 @@ for (const vp of VIEWPORTS) {
   const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
   await page.goto(BASE);
   await shot(page, `${vp.name}-title`);
+  await page.locator('.link-btn').click();
+  await page.waitForTimeout(200);
+  await shot(page, `${vp.name}-title-credits`);
+  await page.getByRole('button', { name: 'Close' }).click();
 
   // map
   await newRun(page);
@@ -93,6 +97,10 @@ for (const vp of VIEWPORTS) {
   // deck modal
   await page.locator('.deck-btn').click();
   await shot(page, `${vp.name}-deck`);
+  await page.locator('.suit-cards .card').first().click();
+  await page.waitForTimeout(200);
+  await shot(page, `${vp.name}-deck-card-info`);
+  await page.locator('.card-info button').filter({ hasText: 'Cancel' }).click();
   await page.getByRole('button', { name: 'Close' }).click();
 
   // play out the round → result → shop
@@ -156,8 +164,16 @@ for (const vp of VIEWPORTS) {
     return last ? last.edges : [];
   })`;
   async function craftSave(mutateSrc) {
-    await page.waitForFunction(k => !!localStorage.getItem(k), SAVE_KEY);
-    await page.waitForTimeout(350);
+    // Wait until the autosaved payload reflects live run state (visited+phase
+    // can lag behind a fresh endNode), or our mutation lands on stale data.
+    await page.waitForFunction(k => {
+      const raw = localStorage.getItem(k);
+      if (!raw || !window.__run) return false;
+      const save = (JSON.parse(raw).run) ?? JSON.parse(raw);
+      return save.phase === window.__run.phase
+        && JSON.stringify(save.visited) === JSON.stringify(window.__run.visited);
+    }, SAVE_KEY);
+    await page.waitForTimeout(150);
     await page.evaluate(([k, src]) => {
       const payload = JSON.parse(localStorage.getItem(k));
       const save = payload.run ?? payload;
@@ -204,6 +220,10 @@ for (const vp of VIEWPORTS) {
   await dispatch(page, { type: 'BUY_PACK', index: 0 });
   await page.waitForFunction(() => window.__run.packOpen === 0);
   await shot(page, `${vp.name}-pack-modal`);
+  await page.locator('.pack-cards .card').first().click();
+  await page.waitForTimeout(200);
+  await shot(page, `${vp.name}-pack-popup`);
+  await page.locator('.card-info button').filter({ hasText: 'Cancel' }).click();
   await dispatch(page, { type: 'PACK_SKIP' });
 
   // buy the consumable, then use the tray in the next round
@@ -219,8 +239,32 @@ for (const vp of VIEWPORTS) {
     }
   }`);
   const nextRound = await reachableNodeId(`n => n.type === 'round'`);
+  if (!nextRound) {
+    const dbg = await page.evaluate(() => {
+      const r = window.__run;
+      const flat = r.map.floors.flat();
+      const last = flat.find(n => n.id === r.visited[r.visited.length - 1]);
+      return { phase: r.phase, visited: r.visited, lastFound: !!last, reach: last ? last.edges : null };
+    });
+    console.log('NEXTROUND DEBUG', JSON.stringify(dbg));
+    throw new Error('no reachable round node');
+  }
   await dispatch(page, { type: 'SELECT_NODE', nodeId: nextRound });
-  await page.waitForFunction(() => window.__run.phase === 'round');
+  try {
+    await page.waitForFunction(() => window.__run.phase === 'round', null, { timeout: 8000 });
+  } catch {
+    const dbg = await page.evaluate(([id, k]) => {
+      const r = window.__run;
+      const flat = r.map.floors.flat();
+      const last = flat.find(n => n.id === r.visited[r.visited.length - 1]);
+      const node = flat.find(n => n.id === id);
+      const sv = JSON.parse(localStorage.getItem(k));
+      const save = sv.run ?? sv;
+      return { phase: r.phase, id, node: node && { type: node.type, cleared: node.cleared }, tail: r.visited[r.visited.length-1], reach: last ? last.edges : null, saveTail: save.visited[save.visited.length-1], savePhase: save.phase };
+    }, [nextRound, SAVE_KEY]);
+    console.log('ROUNDWAIT DEBUG', JSON.stringify(dbg));
+    throw new Error('round wait failed');
+  }
   await shot(page, `${vp.name}-consumable-tray`);
   if (await page.locator('.tray-btn').count()) {
     await page.locator('.tray-btn').first().click();
@@ -255,7 +299,19 @@ for (const vp of VIEWPORTS) {
   const secretId = await reachableNodeId(`n => n.type === 'event'`);
   if (secretId) {
     await dispatch(page, { type: 'SELECT_NODE', nodeId: secretId });
-    await page.waitForFunction(() => window.__run.phase === 'event');
+    try {
+      await page.waitForFunction(() => window.__run.phase === 'event', null, { timeout: 8000 });
+    } catch {
+      const dbg = await page.evaluate(id => {
+        const r = window.__run;
+        const flat = r.map.floors.flat();
+        const last = flat.find(n => n.id === r.visited[r.visited.length - 1]);
+        const node = flat.find(n => n.id === id);
+        return { phase: r.phase, secretId: id, node: node && { type: node.type, eventId: node.eventId, cleared: node.cleared }, lastVisited: r.visited[r.visited.length - 1], reach: last ? last.edges : null };
+      }, secretId);
+      console.log('SECRET DEBUG', JSON.stringify(dbg));
+      throw new Error('secret event wait failed');
+    }
     await dispatch(page, { type: 'EVENT_CHOICE', choiceId: 'door' });
     await page.waitForTimeout(300);
     await shot(page, `${vp.name}-secret-room`);
@@ -308,6 +364,18 @@ for (const vp of VIEWPORTS) {
     save.picker = null; save.packOpen = null;
   }`);
   await page.waitForFunction(() => window.__run.phase === 'map');
+  const evId = await page.evaluate(() => {
+    const r = window.__run;
+    const flat = r.map.floors.flat();
+    const last = flat.find(n => n.id === r.visited[r.visited.length - 1]);
+    const reach = r.visited.length === 0 ? r.map.floors[0].map(n => n.id) : last?.edges ?? [];
+    const ev = flat.find(n => n.type === 'event' && !reach.includes(n.id) && !n.cleared)
+      ?? flat.find(n => n.type === 'event');
+    return ev.id;
+  });
+  await page.locator(`[data-node-id="${evId}"]`).click();
+  await page.waitForTimeout(250);
+  await shot(page, `${vp.name}-map-event-pop`);
   const mbId = await page.evaluate(() => {
     const r = window.__run;
     const flat = r.map.floors.flat();

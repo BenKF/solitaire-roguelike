@@ -1,4 +1,5 @@
 import { BALANCE } from './balance';
+import type { IconName } from './icons';
 import type { Card, CardModifier } from './types';
 import { makePackCard, SERVICE_MODIFIERS } from './cards';
 import { RELICS, type Relic } from './relics';
@@ -8,13 +9,13 @@ import { nextInt, pick } from './rng';
 export type ServiceId = 'remove' | 'upgrade' | 'copy' | 'alter';
 export type ConsumableId = 'shuffle' | 'free-draw' | 'joker-infusion' | 'step' | 'leap' | 'refill';
 
-export const CONSUMABLES: { id: ConsumableId; name: string; icon: string; desc: string }[] = [
-  { id: 'shuffle', name: 'Shuffle', icon: '🔀', desc: 'Reshuffle one column of your choice.' },
-  { id: 'free-draw', name: 'Free Draw', icon: '🎴', desc: 'Draw a card that joins your combo instead of banking it.' },
-  { id: 'joker-infusion', name: 'Joker Infusion', icon: '🃏', desc: 'A fresh Joker joins your combo.' },
-  { id: 'step', name: 'Step', icon: '👣', desc: 'Add a card of the active card\'s suit one rank up or down.' },
-  { id: 'leap', name: 'Leap', icon: '🐇', desc: 'Your next play may be two ranks away.' },
-  { id: 'refill', name: 'Refill', icon: '🪄', desc: 'Fill every empty column (and up to 6 columns) from the draw pile.' },
+export const CONSUMABLES: { id: ConsumableId; name: string; icon: IconName; desc: string }[] = [
+  { id: 'shuffle', name: 'Shuffle', icon: 'shuffle-tracks-button', desc: 'Reshuffle one column of your choice.' },
+  { id: 'free-draw', name: 'Free Draw', icon: 'wrapped-gift', desc: 'Draw a card that joins your combo instead of banking it.' },
+  { id: 'joker-infusion', name: 'Joker Infusion', icon: 'clown-face', desc: 'A fresh Joker joins your combo.' },
+  { id: 'step', name: 'Step', icon: 'footprints', desc: "Add a card of the active card's suit one rank up or down." },
+  { id: 'leap', name: 'Leap', icon: 'kangaroo', desc: 'Your next play may be two ranks away.' },
+  { id: 'refill', name: 'Refill', icon: 'magic-wand', desc: 'Fill every empty column (and up to 6 columns) from the draw pile.' },
 ];
 
 export interface PackSlot {

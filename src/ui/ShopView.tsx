@@ -1,14 +1,25 @@
+import { useState } from 'react';
+import type { Card } from '../game/types';
 import type { RunState, Action } from '../game/run';
 import { rerollCost, removeCost, priceFor, CONSUMABLES } from '../game/shop';
 import { BALANCE } from '../game/balance';
 import { MODIFIER_INFO } from '../game/types';
 import { CardView } from './CardView';
+import { GameIcon } from './GameIcon';
+import { CardInfoPopup } from './CardInfoPopup';
 
 const SERVICE_INFO: Record<string, { name: string; desc: string }> = {
   remove: { name: 'Remove', desc: 'Remove a card from your deck' },
   upgrade: { name: 'Upgrade', desc: 'Give a card this shop\'s modifier' },
   copy: { name: 'Copy', desc: 'Duplicate a card in your deck' },
   alter: { name: 'Alter', desc: 'Change a card\'s suit or rank ±1' },
+};
+
+const wiggle = (e: React.PointerEvent<HTMLDivElement>) => {
+  e.currentTarget.classList.add('icon-wiggle');
+};
+const wiggleEnd = (e: React.AnimationEvent<HTMLDivElement>) => {
+  e.currentTarget.classList.remove('icon-wiggle');
 };
 
 export function ShopView({ run, dispatch }: { run: RunState; dispatch: (a: Action) => void }) {
@@ -25,9 +36,9 @@ export function ShopView({ run, dispatch }: { run: RunState; dispatch: (a: Actio
           const cost = priceFor(run, shop, `relics:${i}`, s.price);
           const sale = shop.saleKey === `relics:${i}`;
           return (
-            <div className={`shop-item ${s.sold ? 'sold' : ''}`} key={i}>
+            <div className={`shop-item ${s.sold ? 'sold' : ''}`} key={i} onPointerDown={wiggle} onAnimationEnd={wiggleEnd}>
               {sale && <span className="sale-tag">SALE</span>}
-              <div className="relic-icon">{s.relic.icon}</div>
+              <div className="relic-icon"><GameIcon name={s.relic.icon} size={1.6} /></div>
               <b>{s.relic.name}</b>
               <div className="desc">{s.relic.description}</div>
               {s.sold
@@ -46,9 +57,9 @@ export function ShopView({ run, dispatch }: { run: RunState; dispatch: (a: Actio
           const cost = priceFor(run, shop, `packs:${i}`, p.price);
           const sale = shop.saleKey === `packs:${i}`;
           return (
-            <div className={`shop-item ${p.sold ? 'sold' : ''}`} key={i}>
+            <div className={`shop-item ${p.sold ? 'sold' : ''}`} key={i} onPointerDown={wiggle} onAnimationEnd={wiggleEnd}>
               {sale && <span className="sale-tag">SALE</span>}
-              <div className="relic-icon">🎴</div>
+              <div className="relic-icon"><GameIcon name={p.pack === 'small' ? 'envelope' : 'package'} size={1.6} /></div>
               <b>{p.pack === 'small' ? 'Small Pack' : 'Big Pack'}</b>
               <div className="desc">{p.pack === 'small'
                 ? `${BALANCE.smallPackSize} cards, keep ${BALANCE.smallPackPicks}`
@@ -61,9 +72,9 @@ export function ShopView({ run, dispatch }: { run: RunState; dispatch: (a: Actio
             </div>
           );
         })}
-        <div className={`shop-item ${shop.consumable.sold ? 'sold' : ''}`}>
+        <div className={`shop-item ${shop.consumable.sold ? 'sold' : ''}`} onPointerDown={wiggle} onAnimationEnd={wiggleEnd}>
           {shop.saleKey === 'consumable:0' && <span className="sale-tag">SALE</span>}
-          <div className="relic-icon">{cInfo.icon}</div>
+          <div className="relic-icon"><GameIcon name={cInfo.icon} size={1.6} /></div>
           <b>{cInfo.name}</b>
           <div className="desc">{cInfo.desc}</div>
           {shop.consumable.sold
@@ -109,25 +120,49 @@ export function ShopView({ run, dispatch }: { run: RunState; dispatch: (a: Actio
 
 /** Pack-opening modal: pick 1 (small) or 2 (big), or skip (no refund). */
 export function PackModal({ run, dispatch }: { run: RunState; dispatch: (a: Action) => void }) {
+  const [info, setInfo] = useState<Card | null>(null);
+  const [staged, setStaged] = useState<number[]>([]);
   const pack = run.shop?.packs[run.packOpen ?? -1];
   if (!pack) return null;
   const need = pack.pack === 'small' ? BALANCE.smallPackPicks : BALANCE.bigPackPicks;
+  const confirm = () => {
+    for (const id of staged) dispatch({ type: 'PACK_PICK', cardId: id });
+    setStaged([]);
+  };
   return (
     <div className="modal-back">
       <div className="modal" onClick={e => e.stopPropagation()}>
         <h3 style={{ marginTop: 0 }}>{pack.pack === 'small' ? 'Small Pack' : 'Big Pack'} — pick {need}</h3>
         <div className="pack-cards">
-          {pack.cards.map(c => (
-            <CardView key={c.id} card={c} modTip
-              playable
-              onClick={() => dispatch({ type: 'PACK_PICK', cardId: c.id })} />
+          {pack.cards.map(cd => (
+            <div key={cd.id} className={staged.includes(cd.id) ? 'selected-wrap' : ''}>
+              <CardView card={cd} modTip playable onClick={() => setInfo(cd)} />
+            </div>
           ))}
           {pack.cards.length === 0 && <p>None left.</p>}
         </div>
         <div className="row">
+          {need > 1 && (
+            <button disabled={staged.length !== need} onClick={confirm}>
+              Take{staged.length ? ` (${staged.length}/${need})` : ''}
+            </button>
+          )}
           <button className="secondary" onClick={() => dispatch({ type: 'PACK_SKIP' })}>Skip</button>
         </div>
       </div>
+      {info && (
+        <CardInfoPopup card={info} verb="Take"
+          selected={staged.includes(info.id)}
+          onSelect={() => {
+            if (need === 1) {
+              dispatch({ type: 'PACK_PICK', cardId: info.id });
+            } else {
+              setStaged(s => s.includes(info.id) ? s.filter(x => x !== info.id) : s.length < need ? [...s, info.id] : s);
+            }
+            setInfo(null);
+          }}
+          onClose={() => setInfo(null)} />
+      )}
     </div>
   );
 }

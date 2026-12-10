@@ -31,3 +31,7 @@ push to `main`. To enable it:
   relics, run reducer, seeded RNG, balance constants). No React.
 - `src/ui/` — React components. State lives in a `useReducer` + autosave to
   `localStorage`.
+
+## Credits
+
+Emoji graphics: Noto Emoji by Google (Apache License 2.0) — see THIRD_PARTY_NOTICES.md.

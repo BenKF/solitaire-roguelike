@@ -48,6 +48,7 @@ function manualRound(columns: Card[][], stock: Card[], combo: Card[], rules: Rou
     rng: createRng(1), relicState: {}, spent: [], bankedCombos: [],
     columnsCleared: columns.map(() => false), drawsMade: 0, cardsPlayed: 0, moneyEarned: 0,
     hiddenCardIds: [], startingStock: stock.length, phaseIndex: 0, leapActive: false, flash: null,
+    triggers: [], actionSeq: 0,
   };
 }
 
@@ -761,5 +762,23 @@ describe('legendary exclusivity', () => {
         }
       }
     }
+  });
+});
+
+describe('action triggers (icon bounce)', () => {
+  it('records sweeper on first column clear', () => {
+    const st = manualRound([[c(5)], [c(6)]], [c(9)], [c(4)], baseRules({ sweeper: true }));
+    playColumn(st, 0);
+    expect(st.triggers).toContain('sweeper');
+    const seq = st.actionSeq;
+    expect(seq).toBeGreaterThan(0);
+    // second clear of the same column doesn't refire, but a new action re-clears triggers
+    draw(st);
+    expect(st.actionSeq).toBe(seq + 1);
+  });
+  it('records chip-stack when a scoring combo banks', () => {
+    const st = manualRound([[c(5)]], [c(9)], [c(4), c(6)], baseRules({ flatMult: 1 }));
+    draw(st); // banks combo of 2 → chip stack should fire
+    expect(st.triggers).toContain('chip-stack');
   });
 });

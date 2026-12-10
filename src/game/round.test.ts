@@ -50,6 +50,7 @@ function manualRound(columns: Card[][], stock: Card[], combo: Card[], rules: Rou
     rng: createRng(1), relicState: {}, spent: [], bankedCombos: [],
     columnsCleared: columns.map(() => false), drawsMade: 0, cardsPlayed: 0, moneyEarned: 0,
     hiddenCardIds: [], startingStock: stock.length, phaseIndex: 0, leapActive: false, flash: null,
+    triggers: [], actionSeq: 0,
   };
 }
 

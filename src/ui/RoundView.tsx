@@ -3,6 +3,7 @@ import type { RoundState } from '../game/round';
 import { comboBreakdown, isValidMove, columnVisibleCount } from '../game/round';
 import { CONSUMABLES, type ConsumableId } from '../game/shop';
 import { CardView } from './CardView';
+import { GameIcon } from './GameIcon';
 import type { Action } from '../game/run';
 
 const OVERLAP = 'var(--overlap)';
@@ -94,8 +95,10 @@ export function RoundView({ round, consumables = [], dispatch }: {
                 const info = CONSUMABLES.find(c => c.id === id)!;
                 return (
                   <button key={`${id}-${i}`} className="tray-btn" title={info.name}
+                    onPointerDown={e => e.currentTarget.classList.add('icon-wiggle')}
+                    onAnimationEnd={e => e.currentTarget.classList.remove('icon-wiggle')}
                     onClick={() => { setPending(i); setAwaitCol(false); }}>
-                    {info.icon}
+                    <GameIcon name={info.icon} />
                   </button>
                 );
               })}

@@ -1,9 +1,13 @@
 import type { RunState, Action } from '../game/run';
 import { eventDefFor } from '../game/events';
 import { RELIC_BY_ID } from '../game/relics';
+import { useState } from 'react';
+import type { Card } from '../game/types';
 import { CardView } from './CardView';
+import { CardInfoPopup } from './CardInfoPopup';
 
 export function EventView({ run, dispatch }: { run: RunState; dispatch: (a: Action) => void }) {
+  const [info, setInfo] = useState<Card | null>(null);
   const ev = run.event!;
   const def = eventDefFor(ev.eventId, {
     money: run.money, relics: run.relics, deckSize: run.deck.length,
@@ -25,9 +29,8 @@ export function EventView({ run, dispatch }: { run: RunState; dispatch: (a: Acti
           <>
             <p>Take one card for free:</p>
             <div className="pack-cards">
-              {ev.packCards.map(c => (
-                <CardView key={c.id} card={c} modTip playable
-                  onClick={() => dispatch({ type: 'EVENT_PICK_CARD', cardId: c.id })} />
+              {ev.packCards.map(cd => (
+                <CardView key={cd.id} card={cd} modTip playable onClick={() => setInfo(cd)} />
               ))}
             </div>
           </>
@@ -37,7 +40,7 @@ export function EventView({ run, dispatch }: { run: RunState; dispatch: (a: Acti
             <div className="row" style={{ justifyContent: 'center', gap: 16 }}>
               {ev.doors.map((_, i) => (
                 <button key={i} className="door" onClick={() => dispatch({ type: 'EVENT_PICK_DOOR', index: i })}>
-                  🚪
+                  <span className="card back" style={{ width: 56, height: 78, display: 'inline-block' }} />
                 </button>
               ))}
             </div>
@@ -75,6 +78,11 @@ export function EventView({ run, dispatch }: { run: RunState; dispatch: (a: Acti
           </div>
         )}
       </div>
+      {info && (
+        <CardInfoPopup card={info} verb="Take"
+          onSelect={() => { dispatch({ type: 'EVENT_PICK_CARD', cardId: info.id }); setInfo(null); }}
+          onClose={() => setInfo(null)} />
+      )}
     </div>
   );
 }

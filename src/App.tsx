@@ -10,6 +10,7 @@ import { EventView } from './ui/EventView';
 import { DeckModal } from './ui/DeckModal';
 import { BALANCE } from './game/balance';
 import { RELIC_BY_ID } from './game/relics';
+import { GameIcon } from './ui/GameIcon';
 
 const SAVE_KEY = 'solitaire-roguelike-save-v2';
 
@@ -52,6 +53,7 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>('title');
   const [showDeck, setShowDeck] = useState(false);
   const [confirmNew, setConfirmNew] = useState(false);
+  const [showCredits, setShowCredits] = useState(false);
 
   useEffect(() => {
     if (import.meta.env.DEV) {
@@ -80,11 +82,11 @@ export default function App() {
                 <button onClick={() => setScreen('game')}>Continue Run</button>
                 <div style={{ marginTop: 8, fontSize: 14, opacity: .9 }}>
                   Act {saved.run.act + 1} · Floor {Math.min(saved.run.visited.length + 1, BALANCE.floorsPerAct + 1)}
-                  {' · '}{'♥'.repeat(Math.max(0, saved.run.lives))}
+                  {' · '}{Array.from({ length: Math.max(0, saved.run.lives) }, (_, i) => <GameIcon key={i} name="red-heart" />)}
                   {' · '}£{saved.run.money}
                   {' · '}Deck {saved.run.deck.length}
                   {saved.run.relics.length > 0 && (
-                    <span> · {saved.run.relics.map(id => RELIC_BY_ID[id]?.icon ?? '').join(' ')}</span>
+                    <span> · {saved.run.relics.map(id => RELIC_BY_ID[id] ? <GameIcon key={id} name={RELIC_BY_ID[id].icon} /> : null)}</span>
                   )}
                   {saved.savedAt && <div style={{ fontSize: 12, opacity: .7 }}>Saved {new Date(saved.savedAt).toLocaleString()}</div>}
                 </div>
@@ -106,6 +108,18 @@ export default function App() {
               {saved && confirmNew ? 'Really start over?' : 'New Run'}
             </button>
             {confirmNew && <button className="secondary" onClick={() => setConfirmNew(false)}>Cancel</button>}
+            <div>
+              <button className="link-btn" onClick={() => setShowCredits(true)}>Credits</button>
+            </div>
+            {showCredits && (
+              <div className="modal-back" onClick={() => setShowCredits(false)}>
+                <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 300, textAlign: 'center' }}>
+                  <h3 style={{ marginTop: 0 }}>Credits</h3>
+                  <p style={{ fontSize: 14 }}>Emoji graphics: <b>Noto Emoji</b> by Google,<br />licensed under the Apache License 2.0.<br />Copyright 2013 Google LLC.</p>
+                  <button className="secondary" onClick={() => setShowCredits(false)}>Close</button>
+                </div>
+              </div>
+            )}
           </div>
           <div className="panel how-to" style={{ marginTop: 24 }}>
             <h3 style={{ marginTop: 0, color: 'var(--gold)' }}>How to play</h3>
@@ -139,7 +153,7 @@ export default function App() {
                 const r = RELIC_BY_ID[id];
                 return (
                   <div className="shop-item" key={id}>
-                    <div className="relic-icon">{r.icon}</div>
+                    <div className="relic-icon"><GameIcon name={r.icon} size={1.6} /></div>
                     <b>{r.name}</b>
                     <div style={{ fontSize: 12, color: '#c9a94e' }}>{r.rarity}</div>
                     <div className="desc">{r.description}</div>
@@ -158,7 +172,7 @@ export default function App() {
       {run.phase === 'rest' && (
         <div className="screen">
           <div className="panel" style={{ textAlign: 'center' }}>
-            <h2 style={{ color: 'var(--gold)', marginTop: 0 }}>🔥 Rest</h2>
+            <h2 style={{ color: 'var(--gold)', marginTop: 0 }}><GameIcon name="bed" /> Rest</h2>
             <p>A quiet fire. Catch your breath, or hone a card.</p>
             <div className="row" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
               <button onClick={() => dispatch({ type: 'REST_CHOICE', choice: 'life' })}>Rest: +1 life</button>
@@ -172,8 +186,8 @@ export default function App() {
       {run.phase === 'result' && run.result && (
         <div className="screen">
           <div className="panel">
-            <div className="result-big">{run.result.success ? '★ Round Cleared ★' : 'Busted'}</div>
-            {run.result.phoenixSaved && <p style={{ color: '#ffb347' }}>🔥 Phoenix saved you — no life lost.</p>}
+            <div className="result-big">{run.result.success ? 'Round Cleared' : 'Busted'}</div>
+            {run.result.phoenixSaved && <p style={{ color: '#ffb347' }}><GameIcon name="phoenix" /> Phoenix saved you — no life lost.</p>}
             <div className="stat-line"><span>Score</span><span>{run.result.score}{run.result.target > 0 ? ` / ${run.result.target}` : ''}</span></div>
             <div className="stat-line"><span>Stock left</span><span>{run.result.stockLeft} (+£{run.result.stockLeft * BALANCE.rewardPerStockCard})</span></div>
             {run.result.success && (
@@ -190,7 +204,7 @@ export default function App() {
       )}
       {run.phase === 'victory' && (
         <div className="screen">
-          <div className="result-big">🏆 VICTORY</div>
+          <div className="result-big"><GameIcon name="trophy" size={1.4} /> VICTORY</div>
           <p>You beat the house across all three acts.</p>
           <Stats run={run} />
           <div className="row"><button onClick={() => { localStorage.removeItem(SAVE_KEY); dispatch({ type: 'NEW_RUN' }); }}>New Run</button></div>

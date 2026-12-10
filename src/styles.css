@@ -269,3 +269,49 @@ button.secondary { background: linear-gradient(180deg, #6b4a2a, var(--wood)); co
 .suit-cards { display: flex; flex-wrap: wrap; gap: 6px; }
 .result-big { font-size: clamp(28px, 7vw, 48px); color: var(--gold); text-align: center; }
 .stat-line { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed #ffffff22; }
+
+/* ---------- Game icons + motion ---------- */
+.game-icon { display: inline-block; vertical-align: -0.15em; }
+@keyframes wiggle { 0% { transform: rotate(0); } 30% { transform: rotate(-12deg); } 60% { transform: rotate(9deg); } 100% { transform: rotate(0); } }
+@keyframes bounce { 0% { transform: translateY(0) scale(1); } 40% { transform: translateY(-9px) scale(1.15); } 100% { transform: translateY(0) scale(1); } }
+@keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.icon-wiggle .game-icon, .icon-wiggle.game-icon { animation: wiggle .4s ease; }
+.icon-bounce { animation: bounce .5s ease; }
+.icon-shake { animation: shake .4s ease; }
+.counter-pulse { display: inline-block; animation: pulse .4s ease; }
+@media (hover: hover) {
+  .relic:hover .game-icon, .map-node:hover .game-icon, .tray-btn:hover .game-icon,
+  .shop-item:hover .relic-icon .game-icon { animation: wiggle .4s ease; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .icon-wiggle .game-icon, .icon-wiggle.game-icon, .icon-bounce, .icon-shake,
+  .counter-pulse, .relic:hover .game-icon, .map-node:hover .game-icon,
+  .tray-btn:hover .game-icon, .shop-item:hover .relic-icon .game-icon { animation: none !important; }
+}
+
+/* Q12: centred relic titles everywhere relic cards are shown */
+.shop-item b { display: block; text-align: center; }
+.pop-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; opacity: .7; }
+
+/* door buttons */
+.door { background: none; border: none; cursor: pointer; padding: 0; }
+.door .card.back { transition: transform .12s ease; }
+
+/* Q13: card info popup + selection marker */
+.card-info { text-align: center; max-width: 260px; }
+.selected-wrap .card { outline: 3px solid #7ee081; box-shadow: 0 0 12px #7ee08188; }
+.selected-wrap { display: inline-block; }
+
+.link-btn { background: none; border: none; color: var(--cream); opacity: .7; text-decoration: underline; font-size: 13px; cursor: pointer; padding: 4px; }
+
+/* Q13 rework: enlarged card inside the info popup without overflow */
+.card-info-card { --card-w: clamp(72px, 24vw, 96px); display: flex; justify-content: center; margin: 6px 0 10px; }
+
+/* compact HUD labels on narrow screens */
+.hud-compact { display: none; }
+@media (max-width: 480px) {
+  .hud-full { display: none; }
+  .hud-compact { display: inline; }
+  .hearts .hud-compact { display: inline-flex; align-items: center; gap: 1px; }
+}

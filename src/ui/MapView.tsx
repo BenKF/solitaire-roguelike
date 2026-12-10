@@ -1,12 +1,26 @@
 import { useState } from 'react';
 import type { ActMap, MapNode } from '../game/map';
 import { findNode, reachableNodes, bossById } from '../game/map';
-import { targetFor } from '../game/rules';
+import type { IconName } from '../game/icons';
 import type { Action } from '../game/run';
+import { GameIcon } from './GameIcon';
 import { Tip, useOutsideClose, canHover } from './Tip';
 
-const NODE_ICON: Record<string, string> = { round: '♣', event: '?', miniboss: '☠', boss: '👑', rest: '🔥', treasure: '💰' };
-const NODE_LABEL: Record<string, string> = { round: 'Round', event: 'Event', miniboss: 'Mini-boss', boss: 'Boss', rest: 'Rest', treasure: 'Treasure' };
+const NODE_ICON: Record<string, IconName> = {
+  round: 'joker', event: 'red-question-mark', miniboss: 'skull-and-crossbones',
+  boss: 'ogre', rest: 'bed', treasure: 'money-bag',
+};
+const NODE_LABEL: Record<string, string> = {
+  round: 'Round', event: 'Event', miniboss: 'Mini-boss', boss: 'Boss', rest: 'Rest', treasure: 'Treasure',
+};
+const NODE_BODY: Record<string, string> = {
+  round: 'Play a hand of solitaire.',
+  event: 'A random encounter: could help or hurt.',
+  miniboss: '',
+  boss: '',
+  rest: 'Recover a life or upgrade a card.',
+  treasure: 'Take one relic for free.',
+};
 const W = 520, ROW_H = 110, TOP = 60;
 
 function nodePos(map: ActMap, n: MapNode): { x: number; y: number } {
@@ -21,6 +35,7 @@ export function MapView({ map, visited, dispatch }: { map: ActMap; visited: stri
   const visitedSet = new Set(visited);
   const H = TOP * 2 + (map.floors.length - 1) * ROW_H;
   const [pop, setPop] = useState<{ id: string; pinned: boolean } | null>(null);
+  const [wiggling, setWiggling] = useState<string | null>(null);
   useOutsideClose(pop !== null, '.map-node, .tip-pop', () => setPop(null));
 
   const popNode = pop ? findNode(map, pop.id) : null;
@@ -28,7 +43,6 @@ export function MapView({ map, visited, dispatch }: { map: ActMap; visited: stri
   function enter(n: MapNode) {
     dispatch({ type: 'SELECT_NODE', nodeId: n.id });
     if (n.type === 'miniboss' || n.type === 'boss') {
-      // SELECT_NODE arms the preview; ENTER_NODE confirms it in one gesture
       dispatch({ type: 'ENTER_NODE' });
     }
     setPop(null);
@@ -38,7 +52,9 @@ export function MapView({ map, visited, dispatch }: { map: ActMap; visited: stri
     <div className="map-wrap">
       <h3 style={{ textAlign: 'center', margin: '4px 0' }}>Act {map.act + 1} — {bossById(map.bossId).name} awaits</h3>
       <div className="map-legend">
-        <span>♣ Round</span><span>? Event</span><span>☠ Mini-boss</span><span>🔥 Rest</span><span>💰 Treasure</span><span>👑 Boss</span>
+        <span><GameIcon name="joker" /> Round</span><span><GameIcon name="red-question-mark" /> Event</span>
+        <span><GameIcon name="skull-and-crossbones" /> Mini-boss</span><span><GameIcon name="bed" /> Rest</span>
+        <span><GameIcon name="money-bag" /> Treasure</span><span><GameIcon name="ogre" /> Boss</span>
       </div>
       <div style={{ position: 'relative', width: '100%', maxWidth: W, margin: '0 auto', height: H }}>
         <svg className="map-svg" width="100%" height="100%" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ position: 'absolute', inset: 0 }}>
@@ -59,6 +75,7 @@ export function MapView({ map, visited, dispatch }: { map: ActMap; visited: stri
             'map-node',
             n.type === 'boss' ? 'boss-node' : '',
             visitedSet.has(n.id) ? 'visited' : isReach ? 'reachable' : 'locked',
+            wiggling === n.id ? 'icon-wiggle' : '',
           ].filter(Boolean).join(' ');
           return (
             <button
@@ -68,9 +85,11 @@ export function MapView({ map, visited, dispatch }: { map: ActMap; visited: stri
               style={{ left: `${(p.x / W) * 100}%`, top: `${(p.y / H) * 100}%`, position: 'absolute' }}
               onMouseEnter={() => { if (canHover() && !pop?.pinned) setPop({ id: n.id, pinned: false }); }}
               onMouseLeave={() => { if (canHover() && pop && !pop.pinned && pop.id === n.id) setPop(null); }}
+              onPointerDown={() => setWiggling(n.id)}
+              onAnimationEnd={() => setWiggling(w => (w === n.id ? null : w))}
               onClick={() => setPop(cur => (cur?.id === n.id && cur.pinned ? null : { id: n.id, pinned: true }))}
             >
-              {NODE_ICON[n.type]}
+              <GameIcon name={NODE_ICON[n.type] ?? 'joker'} size={1.4} />
             </button>
           );
         })}
@@ -79,9 +98,7 @@ export function MapView({ map, visited, dispatch }: { map: ActMap; visited: stri
           const boss = popNode.bossId ? bossById(popNode.bossId) : null;
           const isReach = reachable.has(popNode.id);
           const isVisited = visitedSet.has(popNode.id);
-          const target = popNode.type === 'round' || popNode.type === 'miniboss' || popNode.type === 'boss'
-            ? targetFor(popNode.globalIndex, popNode.type === 'round' ? 'round' : popNode.type === 'miniboss' ? 'miniboss' : 'boss', popNode.bossId)
-            : null;
+          const isBossNode = popNode.type === 'boss' || popNode.type === 'miniboss';
           const px = Math.min(75, Math.max(25, (p.x / W) * 100));
           return (
             <Tip
@@ -90,9 +107,11 @@ export function MapView({ map, visited, dispatch }: { map: ActMap; visited: stri
               x={`${px}%`}
               y={`${(p.y / H) * 100}%`}
             >
+              {isBossNode && <div className="pop-label">{NODE_LABEL[popNode.type]}</div>}
               <b>{boss ? boss.name : NODE_LABEL[popNode.type]}</b>
-              <div style={{ fontSize: 13 }}>{NODE_LABEL[popNode.type]}{boss ? ` — ${boss.twist}` : ''}</div>
-              {target !== null && <div style={{ fontSize: 13 }}>Target: {target}</div>}
+              <div style={{ fontSize: 13 }}>
+                {isBossNode ? boss?.twist : NODE_BODY[popNode.type]}
+              </div>
               {isVisited && <div style={{ fontSize: 12, opacity: .7 }}>visited</div>}
               {isReach && (
                 <button style={{ marginTop: 8, padding: '6px 14px', minHeight: 36, fontSize: 15 }}

@@ -816,6 +816,7 @@ export function cloneRun(run: RunState): RunState {
       bankedCombos: run.round.bankedCombos.map(b => ({ ...b })),
       columnsCleared: [...run.round.columnsCleared],
       hiddenCardIds: [...run.round.hiddenCardIds],
+      triggers: [...run.round.triggers],
       flash: run.round.flash,
     } : null,
     shop: run.shop ? {
