@@ -238,7 +238,7 @@ button.secondary { background: linear-gradient(180deg, #6b4a2a, var(--wood)); co
 .map-wrap { width: min(96vw, 560px); margin-inline: auto; flex: 1; min-height: 0; overflow-y: auto; padding: 12px 0 40px; }
 .map-svg { display: block; margin: 0 auto; }
 .map-node {
-  position: absolute; transform: translate(-50%, -50%);
+  position: absolute; translate: -50% -50%;
   width: clamp(44px, 11vw, 56px); height: clamp(44px, 11vw, 56px);
   border-radius: 50%; border: 3px solid var(--gold-dark);
   display: flex; align-items: center; justify-content: center;
