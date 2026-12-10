@@ -5,6 +5,7 @@ import type { DeckPicker, Action } from '../game/run';
 import { pickerTitle } from '../game/run';
 import { CardView } from './CardView';
 import { CardInfoPopup } from './CardInfoPopup';
+import { Modal } from './Modal';
 
 const VERB: Record<string, string> = {
   remove: 'Remove', upgrade: 'Upgrade', copy: 'Copy', alter: 'Alter',
@@ -16,10 +17,12 @@ interface Props {
   title?: string;
   picker?: DeckPicker | null;
   dispatch?: (a: Action) => void;
+  /** shop Upgrade service: the modifier it would set */
+  upgradeModifier?: CardModifier;
   onClose: () => void;
 }
 
-export function DeckModal({ deck, title = 'Your Deck', picker, dispatch, onClose }: Props) {
+export function DeckModal({ deck, title = 'Your Deck', picker, dispatch, upgradeModifier, onClose }: Props) {
   const [info, setInfo] = useState<Card | null>(null);
   const [staged, setStaged] = useState<number[]>([]);
   const groups = ([
@@ -36,12 +39,18 @@ export function DeckModal({ deck, title = 'Your Deck', picker, dispatch, onClose
     if (!picker) return true; // plain view: info popup on any card
     if (picker.step === 'alter-apply' || picker.step === 'modifier') return false;
     switch (picker.mode) {
-      case 'upgrade': case 'alter': case 'rest-upgrade': return c.rank !== 'joker';
+      case 'upgrade': return c.rank !== 'joker' && !(upgradeModifier && c.modifier === upgradeModifier);
+      case 'alter': case 'rest-upgrade': return c.rank !== 'joker';
       default: return true;
     }
   };
   const verb = picker ? VERB[picker.mode] : undefined;
 
+  const pickNote = (c: Card): string | null => {
+    if (picker?.mode === 'upgrade' && upgradeModifier && c.modifier === upgradeModifier)
+      return `Already has ${MODIFIER_INFO[upgradeModifier].name}`;
+    return null;
+  };
   const onCardTap = (c: Card) => setInfo(c);
   const confirm = () => {
     if (verb && staged.length) {
@@ -65,30 +74,51 @@ export function DeckModal({ deck, title = 'Your Deck', picker, dispatch, onClose
   };
 
   return (
-    <div className="modal-back" onClick={picker ? undefined : onClose}>
-      <div className="modal" onClick={e => e.stopPropagation()}>
-        <h3 style={{ marginTop: 0 }}>{picker ? pickerTitle(picker) : title} — {deck.length} cards</h3>
+    <>
+    <Modal onClose={picker ? undefined : onClose}
+      title={<>{picker ? pickerTitle(picker) : title} — {deck.length} cards</>}
+      footer={<>
+        {multiMode && (
+          <button disabled={!staged.length} onClick={confirm}>
+            Confirm{staged.length ? ` (${staged.length})` : ''}
+          </button>
+        )}
+        <button className="secondary" onClick={picker ? () => { setStaged([]); dispatch!({ type: 'CANCEL_PICKER' }); } : onClose}>
+          {picker ? 'Cancel' : 'Close'}
+        </button>
+      </>}>
         {picking && picker!.step === 'card' && <p>Tap a card for details{multiMode ? ', Select/Deselect, then Confirm' : ''}.</p>}
 
         {picker?.step === 'alter-apply' && (
           <div className="row" style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
-            {SUITS.map(suit => (
-              <button key={suit} className="secondary"
-                onClick={() => dispatch!({ type: 'ALTER_APPLY', kind: 'suit', suit })}>
-                {SUIT_SYMBOL[suit]}
-              </button>
-            ))}
+            {SUITS.map(suit => {
+              const card = deck.find(c => c.id === picker.cardId);
+              const same = !!card && card.suit === suit;
+              return (
+                <button key={suit} className="secondary" disabled={same}
+                  title={same ? 'Already this suit' : undefined}
+                  onClick={() => dispatch!({ type: 'ALTER_APPLY', kind: 'suit', suit })}>
+                  {SUIT_SYMBOL[suit]}
+                </button>
+              );
+            })}
             <button className="secondary" onClick={() => dispatch!({ type: 'ALTER_APPLY', kind: 'rank', dir: -1 })}>Rank −1</button>
             <button className="secondary" onClick={() => dispatch!({ type: 'ALTER_APPLY', kind: 'rank', dir: 1 })}>Rank +1</button>
           </div>
         )}
         {picker?.step === 'modifier' && (
           <div className="row" style={{ justifyContent: 'center' }}>
-            {(['mult2', 'points10'] as CardModifier[]).map(m => (
-              <button key={m} onClick={() => dispatch!({ type: 'REST_MODIFIER', modifier: m })}>
-                {MODIFIER_INFO[m].badge} — {MODIFIER_INFO[m].desc}
-              </button>
-            ))}
+            {(['mult2', 'points10'] as CardModifier[]).map(m => {
+              const card = deck.find(c => c.id === picker.cardId);
+              const has = !!card && card.modifier === m;
+              return (
+                <button key={m} disabled={has}
+                  title={has ? `Already has ${MODIFIER_INFO[m].name}` : undefined}
+                  onClick={() => dispatch!({ type: 'REST_MODIFIER', modifier: m })}>
+                  {MODIFIER_INFO[m].badge} — {MODIFIER_INFO[m].desc}
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -103,31 +133,22 @@ export function DeckModal({ deck, title = 'Your Deck', picker, dispatch, onClose
                     style={picker && !pickable(card) ? { opacity: .45 } : undefined}>
                     <CardView card={card} size="small"
                       playable={pickable(card)}
-                      onClick={pickable(card) ? () => onCardTap(card) : undefined} />
+                      onClick={picker && (pickable(card) || pickNote(card)) ? () => onCardTap(card) : !picker ? () => onCardTap(card) : undefined} />
                   </div>
                 ))}
               </div>
             </div>
           ))}
         </div>
-        <div className="row">
-          {multiMode && (
-            <button disabled={!staged.length} onClick={confirm}>
-              Confirm{staged.length ? ` (${staged.length})` : ''}
-            </button>
-          )}
-          <button className="secondary" onClick={picker ? () => { setStaged([]); dispatch!({ type: 'CANCEL_PICKER' }); } : onClose}>
-            {picker ? 'Cancel' : 'Close'}
-          </button>
-        </div>
-      </div>
-      {info && (
-        <CardInfoPopup card={info} verb={verb}
-          selected={staged.includes(info.id)}
-          onSelect={verb ? onSelect : undefined}
-          onClose={() => setInfo(null)} />
-      )}
-    </div>
+    </Modal>
+    {info && (
+      <CardInfoPopup card={info} verb={verb}
+        selected={staged.includes(info.id)}
+        note={pickNote(info) ?? undefined}
+        onSelect={verb && !pickNote(info) ? onSelect : undefined}
+        onClose={() => setInfo(null)} />
+    )}
+  </>
   );
 }
 

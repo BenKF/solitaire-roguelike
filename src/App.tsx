@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useState } from 'react';
-import { reducer, cloneRun, newRun, type RunState, type Action } from './game/run';
+import { reducer, cloneRun, newRun, maxCardIdInRun, type RunState, type Action } from './game/run';
+import { setMinCardId } from './game/cards';
 import { findNode } from './game/map';
 import { computeRoundRules } from './game/rules';
 import { Hud } from './ui/Hud';
@@ -7,6 +8,7 @@ import { MapView } from './ui/MapView';
 import { RoundView } from './ui/RoundView';
 import { ShopView, PackModal } from './ui/ShopView';
 import { EventView } from './ui/EventView';
+import { Modal } from './ui/Modal';
 import { DeckModal } from './ui/DeckModal';
 import { BALANCE } from './game/balance';
 import { RELIC_BY_ID } from './game/relics';
@@ -32,6 +34,7 @@ function loadSave(): SavePayload | null {
     if (run.shop) {
       run.shop.relics = (run.shop.relics ?? []).filter(s => s.relic?.id !== 'lantern');
     }
+    setMinCardId(maxCardIdInRun(run) + 1);
     // round rules contain functions; recompute them after a reload
     if (run.phase === 'round' && run.round && run.resultNodeId) {
       const node = findNode(run.map, run.resultNodeId);
@@ -112,13 +115,11 @@ export default function App() {
               <button className="link-btn" onClick={() => setShowCredits(true)}>Credits</button>
             </div>
             {showCredits && (
-              <div className="modal-back" onClick={() => setShowCredits(false)}>
-                <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 300, textAlign: 'center' }}>
-                  <h3 style={{ marginTop: 0 }}>Credits</h3>
-                  <p style={{ fontSize: 14 }}>Emoji graphics: <b>Noto Emoji</b> by Google,<br />licensed under the Apache License 2.0.<br />Copyright 2013 Google LLC.</p>
-                  <button className="secondary" onClick={() => setShowCredits(false)}>Close</button>
-                </div>
-              </div>
+              <Modal title="Credits" onClose={() => setShowCredits(false)}
+                className="card-info"
+                footer={<button className="secondary" onClick={() => setShowCredits(false)}>Close</button>}>
+                <p style={{ fontSize: 14, textAlign: 'center' }}>Emoji graphics: <b>Noto Emoji</b> by Google,<br />licensed under the Apache License 2.0.<br />Copyright 2013 Google LLC.</p>
+              </Modal>
             )}
           </div>
           <div className="panel how-to" style={{ marginTop: 24 }}>
@@ -218,9 +219,9 @@ export default function App() {
           <div className="row"><button onClick={() => { localStorage.removeItem(SAVE_KEY); dispatch({ type: 'NEW_RUN' }); }}>New Run</button></div>
         </div>
       )}
-      {showDeck && <DeckModal deck={run.deck} onClose={() => setShowDeck(false)} />}
+      {showDeck && <DeckModal upgradeModifier={run.shop?.serviceModifier} deck={run.deck} onClose={() => setShowDeck(false)} />}
       {run.picker && (
-        <DeckModal deck={run.deck} picker={run.picker} dispatch={dispatch}
+        <DeckModal upgradeModifier={run.shop?.serviceModifier} deck={run.deck} picker={run.picker} dispatch={dispatch}
           onClose={() => dispatch({ type: 'CANCEL_PICKER' })} />
       )}
       {run.packOpen !== null && <PackModal run={run} dispatch={dispatch} />}

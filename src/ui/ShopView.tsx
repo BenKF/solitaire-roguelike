@@ -7,6 +7,7 @@ import { MODIFIER_INFO } from '../game/types';
 import { CardView } from './CardView';
 import { GameIcon } from './GameIcon';
 import { CardInfoPopup } from './CardInfoPopup';
+import { Modal } from './Modal';
 
 const SERVICE_INFO: Record<string, { name: string; desc: string }> = {
   remove: { name: 'Remove', desc: 'Remove a card from your deck' },
@@ -130,9 +131,16 @@ export function PackModal({ run, dispatch }: { run: RunState; dispatch: (a: Acti
     setStaged([]);
   };
   return (
-    <div className="modal-back">
-      <div className="modal" onClick={e => e.stopPropagation()}>
-        <h3 style={{ marginTop: 0 }}>{pack.pack === 'small' ? 'Small Pack' : 'Big Pack'} — pick {need}</h3>
+    <>
+    <Modal title={`${pack.pack === 'small' ? 'Small Pack' : 'Big Pack'} — pick ${need}`}
+      footer={<>
+        {need > 1 && (
+          <button disabled={staged.length !== need} onClick={confirm}>
+            Take{staged.length ? ` (${staged.length}/${need})` : ''}
+          </button>
+        )}
+        <button className="secondary" onClick={() => dispatch({ type: 'PACK_SKIP' })}>Skip</button>
+      </>}>
         <div className="pack-cards">
           {pack.cards.map(cd => (
             <div key={cd.id} className={staged.includes(cd.id) ? 'selected-wrap' : ''}>
@@ -141,15 +149,7 @@ export function PackModal({ run, dispatch }: { run: RunState; dispatch: (a: Acti
           ))}
           {pack.cards.length === 0 && <p>None left.</p>}
         </div>
-        <div className="row">
-          {need > 1 && (
-            <button disabled={staged.length !== need} onClick={confirm}>
-              Take{staged.length ? ` (${staged.length}/${need})` : ''}
-            </button>
-          )}
-          <button className="secondary" onClick={() => dispatch({ type: 'PACK_SKIP' })}>Skip</button>
-        </div>
-      </div>
+    </Modal>
       {info && (
         <CardInfoPopup card={info} verb="Take"
           selected={staged.includes(info.id)}
@@ -163,6 +163,6 @@ export function PackModal({ run, dispatch }: { run: RunState; dispatch: (a: Acti
           }}
           onClose={() => setInfo(null)} />
       )}
-    </div>
+    </>
   );
 }

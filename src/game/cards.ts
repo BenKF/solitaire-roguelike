@@ -5,6 +5,8 @@ import { pick, nextFloat } from './rng';
 
 let nextId = 1;
 export function resetCardIds() { nextId = 1; }
+/** After loading a save, keep new ids above every existing card id. */
+export function setMinCardId(n: number) { if (n > nextId) nextId = n; }
 
 export function standardDeck(withJokers = 0): Card[] {
   const deck: Card[] = [];

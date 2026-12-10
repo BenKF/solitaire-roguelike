@@ -13,7 +13,7 @@ import {
   type RoundState, type RoundResult,
 } from './round';
 import {
-  createShop, rerollShop, rerollCost, removeCost, priceFor,
+  createShop, rerollShop, rerollCost, removeCost, priceFor, CONSUMABLES,
   type ShopState, type ConsumableId,
 } from './shop';
 import {
@@ -462,11 +462,13 @@ export function reducer(run: RunState, action: Action): RunState {
           run.deck.splice(i, 1);
           run.picker = null;
           return run;
-        case 'upgrade':
-          if (card.rank === 'joker' || !charge('upgrade')) return run;
-          run.deck[i] = { ...card, modifier: run.shop!.serviceModifier };
+        case 'upgrade': {
+          const mod = run.shop!.serviceModifier;
+          if (card.rank === 'joker' || card.modifier === mod || !charge('upgrade')) return run;
+          run.deck[i] = { ...card, modifier: mod };
           run.picker = null;
           return run;
+        }
         case 'copy':
           if (!charge('copy')) return run;
           run.deck.push({ ...card, id: run.deck.reduce((m, c) => Math.max(m, c.id), 0) + 1 });
@@ -513,7 +515,10 @@ export function reducer(run: RunState, action: Action): RunState {
       if (i < 0) return run;
       const card = run.deck[i];
       if (card.rank === 'joker') return run;
-      if (action.kind === 'suit') run.deck[i] = { ...card, suit: action.suit };
+      if (action.kind === 'suit') {
+        if (action.suit === card.suit) return run;
+        run.deck[i] = { ...card, suit: action.suit };
+      }
       else run.deck[i] = { ...card, rank: ((card.rank - 1 + action.dir) % 13 + 13) % 13 + 1 };
       run.picker = null;
       return run;
@@ -523,7 +528,7 @@ export function reducer(run: RunState, action: Action): RunState {
       const p = run.picker;
       if (!p || p.mode !== 'rest-upgrade' || p.step !== 'modifier' || p.cardId == null) return run;
       const i = run.deck.findIndex(c => c.id === p.cardId);
-      if (i < 0) return run;
+      if (i < 0 || run.deck[i].modifier === action.modifier) return run;
       run.deck[i] = { ...run.deck[i], modifier: action.modifier };
       run.picker = null;
       const node = findNode(run.map, run.resultNodeId!);
@@ -576,6 +581,7 @@ export function reducer(run: RunState, action: Action): RunState {
       }
       if (!ok) return run;
       run.consumables.splice(action.index, 1);
+      if (run.round) run.round.flash = `${CONSUMABLES.find(c => c.id === id)!.name}: ${CONSUMABLE_USE_MSG[id]}`;
       settleRound(run);
       return run;
     }
@@ -625,12 +631,14 @@ export function reducer(run: RunState, action: Action): RunState {
         }
         case 'transmutation': {
           const t = ev.transmute!;
+          if (!run.deck.some(cd => cd.rank === t.fromRank)) return run;
           run.deck = run.deck.map(cd => cd.rank === t.fromRank ? { ...cd, rank: t.toRank } : cd);
           ev.message = 'Your deck shimmers and changes.';
           break;
         }
         case 'recolor': {
           const r = ev.recolor!;
+          if (!run.deck.some(cd => cd.suit === r.fromSuit)) return run;
           run.deck = run.deck.map(cd => cd.suit === r.fromSuit ? { ...cd, suit: r.toSuit as Card['suit'] } : cd);
           ev.message = 'Your cards gleam with fresh paint.';
           break;
@@ -701,6 +709,7 @@ export function reducer(run: RunState, action: Action): RunState {
         }
         case 'upgrade-altar': {
           const r = ev.altarRank ?? 1;
+          if (!run.deck.some(cd => cd.rank === r && !cd.modifier)) return run;
           let n = 0;
           run.deck = run.deck.map(cd => {
             if (cd.rank === r && !cd.modifier) { n += 1; return { ...cd, modifier: 'mult2' as CardModifier }; }
@@ -791,13 +800,40 @@ export { reachableNodes, bossById, eventDefFor };
 
 /** Deep-clone mutable run state (round rules are shared by reference — they are
  *  computed once per round and treated as immutable). */
+const CONSUMABLE_USE_MSG: Record<ConsumableId, string> = {
+  'shuffle': 'column reshuffled!',
+  'free-draw': 'the drawn card joins your combo!',
+  'joker-infusion': 'a Joker joins your combo!',
+  'step': 'a card joins your combo!',
+  'leap': 'your next play may reach ±2!',
+  'refill': 'columns refilled!',
+};
+
+const cloneCard = (c: Card): Card => ({ ...c });
+
+/** Highest card id anywhere in a run (deck, round, shop packs, event offers). */
+export function maxCardIdInRun(run: RunState): number {
+  let max = 0;
+  const scan = (cards: Card[] | undefined) => { if (cards) for (const c of cards) if (c.id > max) max = c.id; };
+  scan(run.deck);
+  if (run.round) {
+    for (const col of run.round.columns) scan(col);
+    scan(run.round.stock); scan(run.round.combo); scan(run.round.discard); scan(run.round.spent);
+  }
+  if (run.shop) for (const p of run.shop.packs) scan(p.cards);
+  if (run.event) scan(run.event.packCards);
+  return max;
+}
+
 export function cloneRun(run: RunState): RunState {
   return {
     ...run,
     rng: { ...run.rng },
-    deck: [...run.deck],
+    deck: run.deck.map(cloneCard),
     relics: [...run.relics],
     relicState: { ...run.relicState },
+    relicOffers: [...run.relicOffers],
+    consumables: [...run.consumables],
     visited: [...run.visited],
     map: {
       ...run.map,
@@ -806,13 +842,13 @@ export function cloneRun(run: RunState): RunState {
     bosses: [...run.bosses],
     round: run.round ? {
       ...run.round,
-      columns: run.round.columns.map(c => [...c]),
-      stock: [...run.round.stock],
-      combo: [...run.round.combo],
-      discard: [...run.round.discard],
+      columns: run.round.columns.map(c => c.map(cloneCard)),
+      stock: run.round.stock.map(cloneCard),
+      combo: run.round.combo.map(cloneCard),
+      discard: run.round.discard.map(cloneCard),
       rng: { ...run.round.rng },
       relicState: { ...run.round.relicState },
-      spent: [...run.round.spent],
+      spent: run.round.spent.map(cloneCard),
       bankedCombos: run.round.bankedCombos.map(b => ({ ...b })),
       columnsCleared: [...run.round.columnsCleared],
       hiddenCardIds: [...run.round.hiddenCardIds],
@@ -826,7 +862,11 @@ export function cloneRun(run: RunState): RunState {
       services: run.shop.services.map(s => ({ ...s })),
       consumable: { ...run.shop.consumable },
     } : null,
-    event: run.event ? { ...run.event } : null,
+    event: run.event ? {
+      ...run.event,
+      packCards: run.event.packCards?.map(cloneCard),
+      doors: run.event.doors?.map(d => ({ ...d })),
+    } : null,
     result: run.result ? { ...run.result } : null,
     stats: { ...run.stats },
   };

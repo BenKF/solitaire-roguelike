@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { RoundState } from '../game/round';
-import { comboBreakdown, isValidMove, columnVisibleCount } from '../game/round';
+import { comboBreakdown, isValidMove, columnVisibleCount, canUseConsumable } from '../game/round';
 import { CONSUMABLES, type ConsumableId } from '../game/shop';
 import { CardView } from './CardView';
 import { GameIcon } from './GameIcon';
@@ -19,6 +19,12 @@ export function RoundView({ round, consumables = [], dispatch }: {
   const [pending, setPending] = useState<number | null>(null); // consumable index
   const [awaitCol, setAwaitCol] = useState(false);            // shuffle: pick a column
   useEffect(() => { setPop(p => p + 1); }, [round.roundScore]);
+  const comboRef = useRef<HTMLDivElement>(null);
+  // keep the newest combo card in view when the row overflows
+  useEffect(() => {
+    const el = comboRef.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [round.combo.length]);
   const noMoves = round.columns.every((_, i) => !isValidMove(round, i));
   const pendingId = pending !== null ? consumables[pending] : null;
   const pendingInfo = pendingId ? CONSUMABLES.find(c => c.id === pendingId) : null;
@@ -49,11 +55,11 @@ export function RoundView({ round, consumables = [], dispatch }: {
           const canPlay = isValidMove(round, i);
           const disabledTop = top ? rules.isDisabled(top, i) : false;
           const height = `calc(var(--card-h) + ${Math.max(0, col.length - 1)} * ${OVERLAP})`;
-          const onColClick = awaitCol && col.length > 0
+          const onColClick = awaitCol && col.length >= 2
             ? () => useConsumable({ column: i })
             : canPlay ? () => dispatch({ type: 'PLAY_COLUMN', column: i }) : undefined;
           return (
-            <div className={`column${awaitCol && col.length > 0 ? ' pick-col' : ''}`} key={i} style={{ height }}
+            <div className={`column${awaitCol && col.length >= 2 ? ' pick-col' : ''}`} key={i} style={{ height }}
               onClick={onColClick}>
               <div className="slot" />
               {col.map((card, j) => {
@@ -102,26 +108,30 @@ export function RoundView({ round, consumables = [], dispatch }: {
                   </button>
                 );
               })}
-              {pending !== null && pendingInfo && (
+              {pending !== null && pendingInfo && (() => {
+                const chk = pendingId ? canUseConsumable(round, pendingId) : { ok: false };
+                return (
                 <div className="tray-pop">
                   <b>{pendingInfo.name}</b>
                   <div style={{ fontSize: 12, margin: '4px 0' }}>{pendingInfo.desc}</div>
+                  {!chk.ok && <div style={{ fontSize: 12, color: '#ff9d7a', marginBottom: 4 }}>{chk.reason}</div>}
                   {pendingId === 'step' ? (
                     <div className="row" style={{ justifyContent: 'center' }}>
-                      <button onClick={() => useConsumable({ dir: -1 })}>▼ −1</button>
-                      <button onClick={() => useConsumable({ dir: 1 })}>▲ +1</button>
+                      <button disabled={!chk.ok} onClick={() => useConsumable({ dir: -1 })}>▼ −1</button>
+                      <button disabled={!chk.ok} onClick={() => useConsumable({ dir: 1 })}>▲ +1</button>
                     </div>
                   ) : pendingId === 'shuffle' ? (
                     awaitCol
                       ? <div style={{ fontSize: 12 }}>Tap a column…</div>
-                      : <button onClick={() => setAwaitCol(true)}>Use</button>
+                      : <button disabled={!chk.ok} onClick={() => setAwaitCol(true)}>Use</button>
                   ) : (
-                    <button onClick={() => useConsumable()}>Use</button>
+                    <button disabled={!chk.ok} title={chk.reason} onClick={() => useConsumable()}>Use</button>
                   )}
                   <button className="secondary" style={{ marginTop: 4 }}
                     onClick={() => { setPending(null); setAwaitCol(false); }}>Cancel</button>
                 </div>
-              )}
+                );
+              })()}
             </div>
           )}
           {round.discard.length > 0 && (
@@ -131,7 +141,7 @@ export function RoundView({ round, consumables = [], dispatch }: {
             </div>
           )}
         </div>
-        <div className="combo-row">
+        <div className="combo-row" ref={comboRef}>
           {round.combo.map((card, i) => (
             <CardView key={card.id} card={card} size="combo" active={i === round.combo.length - 1} />
           ))}

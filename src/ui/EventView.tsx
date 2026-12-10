@@ -12,6 +12,7 @@ export function EventView({ run, dispatch }: { run: RunState; dispatch: (a: Acti
   const def = eventDefFor(ev.eventId, {
     money: run.money, relics: run.relics, deckSize: run.deck.length,
     transmute: ev.transmute, recolor: ev.recolor, altarRank: ev.altarRank,
+    deck: run.deck,
   });
   return (
     <div className="screen">

@@ -189,7 +189,7 @@ for (const vp of VIEWPORTS) {
       const r = window.__run;
       const flat = r.map.floors.flat();
       const reach = (0, eval)(rsrc)(r);
-      const node = flat.find(n => reach.includes(n.id) && (0, eval)(psrc)(n));
+      const node = flat.find(n => reach.includes(n.id) && !n.cleared && (0, eval)(psrc)(n));
       return node?.id ?? null;
     }, [REACHABLE, `(${predSrc})`]);
   }
@@ -233,9 +233,9 @@ for (const vp of VIEWPORTS) {
   await craftSave(`save => {
     const flat = save.map.floors.flat();
     const reach = (${REACHABLE})(save);
-    if (!flat.some(x => reach.includes(x.id) && x.type === 'round')) {
+    if (!flat.some(x => reach.includes(x.id) && !x.cleared && x.type === 'round')) {
       const n = flat.find(x => reach.includes(x.id));
-      if (n) { n.type = 'round'; n.bossId = undefined; n.eventId = undefined; }
+      if (n) { n.type = 'round'; n.bossId = undefined; n.eventId = undefined; n.cleared = false; }
     }
   }`);
   const nextRound = await reachableNodeId(`n => n.type === 'round'`);
@@ -278,7 +278,7 @@ for (const vp of VIEWPORTS) {
     const flat = save.map.floors.flat();
     const reach = (${REACHABLE})(save);
     const n = flat.find(x => reach.includes(x.id));
-    if (n) { n.type = 'rest'; n.bossId = undefined; n.eventId = undefined; }
+    if (n) { n.type = 'rest'; n.bossId = undefined; n.eventId = undefined; n.cleared = false; }
   }`);
   const restId = await reachableNodeId(`n => n.type === 'rest'`);
   if (restId) {
@@ -294,7 +294,7 @@ for (const vp of VIEWPORTS) {
     const flat = save.map.floors.flat();
     const reach = (${REACHABLE})(save);
     const n = flat.find(x => reach.includes(x.id));
-    if (n) { n.type = 'event'; n.eventId = 'secret-room'; }
+    if (n) { n.type = 'event'; n.eventId = 'secret-room'; n.cleared = false; }
   }`);
   const secretId = await reachableNodeId(`n => n.type === 'event'`);
   if (secretId) {
@@ -326,6 +326,47 @@ for (const vp of VIEWPORTS) {
     await dispatch(page, { type: 'LEAVE_EVENT' });
     await page.waitForFunction(() => window.__run.phase === 'map');
   } else problems.push(`${vp.name}: no event node for secret room`);
+
+  // joker infusion before/after + consumable disabled Use (leap already active)
+  await craftSave(`save => {
+    const flat = save.map.floors.flat();
+    const reach = (${REACHABLE})(save);
+    const n = flat.find(x => reach.includes(x.id));
+    if (n) { n.type = 'round'; n.bossId = undefined; n.eventId = undefined; n.cleared = false; }
+    save.consumables = ['joker-infusion', 'leap', 'leap'];
+  }`);
+  const infuseRound = await reachableNodeId(`n => n.type === 'round'`);
+  if (infuseRound) {
+    await dispatch(page, { type: 'SELECT_NODE', nodeId: infuseRound });
+    await page.waitForFunction(() => window.__run.phase === 'round');
+    await shot(page, `${vp.name}-infuse-before`);
+    await dispatch(page, { type: 'USE_CONSUMABLE', index: 0 });
+    await page.waitForFunction(() => window.__run.round.combo.some(c => c.rank === 'joker'));
+    await shot(page, `${vp.name}-infuse-after`);
+    // use one leap, then open the other — Use must be disabled with a reason
+    await dispatch(page, { type: 'USE_CONSUMABLE', index: 0 });
+    await page.waitForTimeout(250);
+    await page.locator('.tray-btn').first().click();
+    await page.waitForTimeout(200);
+    await shot(page, `${vp.name}-consumable-disabled`);
+    await page.locator('.tray-pop button').filter({ hasText: 'Cancel' }).click();
+  } else problems.push(`${vp.name}: no round node for infusion`);
+
+  // deck picker modal (pinned header/footer) + alter step with current suit disabled
+  await craftSave(`save => {
+    save.phase = 'map';
+    save.round = null; save.event = null;
+    save.picker = { mode: 'alter', step: 'card' };
+  }`);
+  await shot(page, `${vp.name}-deck-picker`);
+  await craftSave(`save => {
+    save.picker = {
+      mode: 'alter', step: 'alter-apply',
+      cardId: save.deck.find(c => c.rank !== 'joker').id,
+    };
+  }`);
+  await shot(page, `${vp.name}-alter-modal`);
+  await dispatch(page, { type: 'CANCEL_PICKER' });
 
   // The Dealer: make the act boss reachable and enter it (phase banner visible)
   await craftSave(`save => {

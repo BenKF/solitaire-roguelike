@@ -3,6 +3,7 @@ import { createRng, nextFloat, nextInt, type Rng } from './rng';
 import { shuffle } from './rng';
 import { BALANCE } from './balance';
 import type { RoundRules } from './rules';
+import type { ConsumableId } from './shop';
 import { makeJoker, makePlainCard } from './cards';
 
 export interface RoundState {
@@ -514,10 +515,36 @@ export function isCardFaceDown(state: RoundState, card: Card, columnIndex: numbe
 // ---------------------------------------------------------------- consumables
 // Pure engine functions; each returns false when it can't be used.
 
+/** Whether a consumable would do anything right now (UI disable + reason). */
+export function canUseConsumable(state: RoundState, id: ConsumableId): { ok: boolean; reason?: string } {
+  if (state.over) return { ok: false, reason: 'Round is over' };
+  switch (id) {
+    case 'shuffle':
+      return state.columns.some(c => c.length >= 2)
+        ? { ok: true } : { ok: false, reason: 'No column has 2+ cards' };
+    case 'free-draw':
+      return state.stock.length > 0 ? { ok: true } : { ok: false, reason: 'Draw pile is empty' };
+    case 'joker-infusion':
+      return { ok: true };
+    case 'step': {
+      const a = activeCard(state);
+      return a && a.rank !== 'joker'
+        ? { ok: true } : { ok: false, reason: 'Active card is a Joker' };
+    }
+    case 'leap':
+      return state.leapActive ? { ok: false, reason: 'Already active' } : { ok: true };
+    case 'refill': {
+      if (state.stock.length === 0) return { ok: false, reason: 'Draw pile is empty' };
+      return state.columns.some(c => c.length === 0) || state.columns.length < 6
+        ? { ok: true } : { ok: false, reason: 'No empty column' };
+    }
+  }
+}
+
 export function useShuffle(state: RoundState, columnIndex: number): boolean {
   beginAction(state);
   const col = state.columns[columnIndex];
-  if (state.over || !col || col.length === 0) return false;
+  if (state.over || !col || col.length < 2) return false;
   shuffle(state.rng, col);
   return true;
 }
@@ -554,7 +581,7 @@ export function useStep(state: RoundState, dir: 1 | -1): boolean {
 
 export function useLeap(state: RoundState): boolean {
   beginAction(state);
-  if (state.over) return false;
+  if (state.over || state.leapActive) return false;
   state.leapActive = true;
   return true;
 }
@@ -563,6 +590,7 @@ export function useLeap(state: RoundState): boolean {
 export function useRefill(state: RoundState): boolean {
   beginAction(state);
   if (state.over || state.stock.length === 0) return false;
+  if (!state.columns.some(c => c.length === 0) && state.columns.length >= 6) return false;
   let used = false;
   for (let i = 0; i < state.columns.length && state.stock.length; i++) {
     if (state.columns[i].length === 0) {

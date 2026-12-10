@@ -67,6 +67,7 @@ export function eventDefFor(
   eventId: string,
   ctx: {
     money: number; relics: string[]; deckSize?: number;
+    deck?: { rank: number | 'joker'; suit: string; modifier?: string }[];
     transmute?: TransmuteResult; recolor?: RecolorResult; altarRank?: number;
   },
 ): EventDef {
@@ -93,7 +94,11 @@ export function eventDefFor(
       return {
         id: eventId, title: 'Transmutation',
         flavor: `The alchemist offers to turn every ${rankName(t.fromRank)} in your deck into a ${rankName(t.toRank)}.`,
-        choices: [{ id: 'accept', label: `Transmute all ${rankName(t.fromRank)}s → ${rankName(t.toRank)}s` }],
+        choices: [{
+          id: 'accept', label: `Transmute all ${rankName(t.fromRank)}s → ${rankName(t.toRank)}s`,
+          disabled: ctx.deck ? !ctx.deck.some(c => c.rank === t.fromRank) : false,
+          disabledReason: `No ${rankName(t.fromRank)}s in your deck`,
+        }],
       };
     }
     case 'recolor': {
@@ -101,7 +106,11 @@ export function eventDefFor(
       return {
         id: eventId, title: 'Recolor',
         flavor: `A painter offers to repaint every ${r.fromSuit} card in your deck as ${r.toSuit}.`,
-        choices: [{ id: 'accept', label: `Recolor all ${r.fromSuit} → ${r.toSuit}` }],
+        choices: [{
+          id: 'accept', label: `Recolor all ${r.fromSuit} → ${r.toSuit}`,
+          disabled: ctx.deck ? !ctx.deck.some(c => c.suit === r.fromSuit) : false,
+          disabledReason: `No ${r.fromSuit} cards in your deck`,
+        }],
       };
     }
     case 'shrine-of-life':
@@ -167,7 +176,11 @@ export function eventDefFor(
       return {
         id: eventId, title: 'Upgrade Altar',
         flavor: `An altar glows, etched with the mark of the ${rankName(r)}.`,
-        choices: [{ id: 'accept', label: `Every unmodified ${rankName(r)} in your deck gains ×2 Mult` }],
+        choices: [{
+          id: 'accept', label: `Every unmodified ${rankName(r)} in your deck gains ×2 Mult`,
+          disabled: ctx.deck ? !ctx.deck.some(c => c.rank === r && !c.modifier) : false,
+          disabledReason: `No unmodified ${rankName(r)}s in your deck`,
+        }],
       };
     }
     case 'practice-table':

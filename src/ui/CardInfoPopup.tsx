@@ -1,6 +1,7 @@
 import type { Card } from '../game/types';
 import { MODIFIER_INFO, rankLabel, SUIT_SYMBOL } from '../game/types';
 import { CardView } from './CardView';
+import { Modal } from './Modal';
 
 interface Props {
   card: Card;
@@ -8,30 +9,31 @@ interface Props {
   verb?: string;
   /** popup is toggling an already-selected card */
   selected?: boolean;
+  /** extra reason line shown when the card can't be picked */
+  note?: string;
   onSelect?: () => void;
   onClose: () => void;
 }
 
-export function CardInfoPopup({ card, verb, selected, onSelect, onClose }: Props) {
+export function CardInfoPopup({ card, verb, selected, note, onSelect, onClose }: Props) {
   const mod = card.modifier ? MODIFIER_INFO[card.modifier] : null;
   const points = card.rank === 'joker' ? 0 : card.rank;
   return (
-    <div className="modal-back" onClick={onClose}>
-      <div className="modal card-info" onClick={e => e.stopPropagation()}>
-        <div className="card-info-card">
-          <CardView card={card} />
-        </div>
-        <div className="stat-line"><span>Card</span><span>{rankLabel(card)}{card.suit !== 'joker' ? SUIT_SYMBOL[card.suit] : ' (Joker)'}</span></div>
-        <div className="stat-line"><span>Points</span><span>{points}</span></div>
-        <div className="stat-line"><span>Modifier</span><span>{mod ? `${mod.name}: ${mod.desc}` : card.rank === 'joker' ? 'Joker' : 'No modifier'}</span></div>
-        {card.rank === 'joker' && <div className="stat-line"><span>Wild</span><span>Matches anything</span></div>}
-        <div className="row">
-          {verb && onSelect && (
-            <button onClick={onSelect}>{selected ? 'Deselect' : verb}</button>
-          )}
-          <button className="secondary" onClick={onClose}>Cancel</button>
-        </div>
+    <Modal className="card-info" onClose={onClose}
+      title={`${rankLabel(card)}${card.suit !== 'joker' ? SUIT_SYMBOL[card.suit] : ' (Joker)'}`}
+      footer={<>
+        {verb && onSelect && (
+          <button onClick={onSelect}>{selected ? 'Deselect' : verb}</button>
+        )}
+        <button className="secondary" onClick={onClose}>Cancel</button>
+      </>}>
+      <div className="card-info-card">
+        <CardView card={card} />
       </div>
-    </div>
+      <div className="stat-line"><span>Points</span><span>{points}</span></div>
+      <div className="stat-line"><span>Modifier</span><span>{mod ? `${mod.name}: ${mod.desc}` : card.rank === 'joker' ? 'Joker' : 'No modifier'}</span></div>
+      {card.rank === 'joker' && <div className="stat-line"><span>Wild</span><span>Matches anything</span></div>}
+      {note && <div className="stat-line"><span>Note</span><span>{note}</span></div>}
+    </Modal>
   );
 }

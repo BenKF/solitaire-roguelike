@@ -782,3 +782,78 @@ describe('action triggers (icon bounce)', () => {
     expect(st.triggers).toContain('chip-stack');
   });
 });
+
+// ---------------------------------------------------------------- consumable no-ops
+describe('canUseConsumable', () => {
+  it('covers every consumable case', async () => {
+    const { canUseConsumable } = await import('./round');
+    const base = () => manualRound([[c(5), c(6)]], [c(9)], [c(4)], baseRules());
+    expect(canUseConsumable(base(), 'joker-infusion').ok).toBe(true);
+    expect(canUseConsumable(base(), 'free-draw').ok).toBe(true);
+    expect(canUseConsumable(manualRound([[c(5)]], [], [c(4)], baseRules()), 'free-draw').ok).toBe(false);
+    expect(canUseConsumable(manualRound([[c(5)]], [c(9)], [c(4)], baseRules()), 'shuffle').ok).toBe(false); // no column ≥2
+    expect(canUseConsumable(base(), 'shuffle').ok).toBe(true);
+    expect(canUseConsumable(manualRound([[c(5)]], [c(9)], [c('joker', 'joker')], baseRules()), 'step').ok).toBe(false);
+    expect(canUseConsumable(base(), 'step').ok).toBe(true);
+    const leaped = base(); leaped.leapActive = true;
+    expect(canUseConsumable(leaped, 'leap').ok).toBe(false);
+    expect(canUseConsumable(base(), 'leap').ok).toBe(true);
+    const noEmpty = manualRound([[c(5)], [c(6)], [c(7)], [c(8)], [c(9)], [c(10)]], [c(3)], [c(4)], baseRules());
+    expect(canUseConsumable(noEmpty, 'refill').ok).toBe(false); // 6 full columns
+    expect(canUseConsumable(manualRound([[c(5)], []], [], [c(4)], baseRules()), 'refill').ok).toBe(false); // no stock
+    expect(canUseConsumable(base(), 'refill').ok).toBe(true);
+  });
+  it('engine refuses no-ops', () => {
+    expect(useShuffle(manualRound([[c(5)]], [c(9)], [c(4)], baseRules()), 0)).toBe(false); // 1-card column
+    const leaped = manualRound([[c(5)]], [c(9)], [c(4)], baseRules());
+    leaped.leapActive = true;
+    expect(useLeap(leaped)).toBe(false);
+    const full = manualRound([[c(1)], [c(2)], [c(3)], [c(4)], [c(5)], [c(6)]], [c(9)], [c(4)], baseRules());
+    expect(useRefill(full)).toBe(false);
+  });
+});
+
+// ------------------------------------------------- clone isolation (StrictMode)
+describe('cloneRun isolation (StrictMode double-dispatch)', () => {
+  it('joker infusion survives a double reducer invocation', () => {
+    let run = newRun(7);
+    run = reducer(cloneRun(run), { type: 'SELECT_NODE', nodeId: run.map.floors[0][0].id });
+    if (run.phase === 'nodePreview') run = reducer(cloneRun(run), { type: 'ENTER_NODE' });
+    expect(run.phase).toBe('round');
+    run.consumables = ['joker-infusion'];
+    const act = { type: 'USE_CONSUMABLE', index: 0 } as const;
+    const comboBefore = run.round!.combo.length;
+    // StrictMode invokes (s,a) twice on two independent clones
+    const r1 = reducer(cloneRun(run), act);
+    const r2 = reducer(cloneRun(run), act);
+    for (const r of [r1, r2]) {
+      expect(r.consumables.length).toBe(0);
+      expect(r.round!.combo.length).toBe(comboBefore + 1);
+      expect(r.round!.combo[r.round!.combo.length - 1].rank).toBe('joker');
+    }
+    // original untouched by either call
+    expect(run.consumables.length).toBe(1);
+    expect(run.round!.combo.length).toBe(comboBefore);
+  });
+});
+
+// ------------------------------------------------- card id counter after load
+describe('card id regeneration', () => {
+  it('new cards never collide after a save round-trip', async () => {
+    const { resetCardIds, setMinCardId, makeJoker } = await import('./cards');
+    const { maxCardIdInRun } = await import('./run');
+    let run = newRun(9);
+    run = reducer(cloneRun(run), { type: 'SELECT_NODE', nodeId: run.map.floors[0][0].id });
+    if (run.phase === 'nodePreview') run = reducer(cloneRun(run), { type: 'ENTER_NODE' });
+    const revived: RunState = JSON.parse(JSON.stringify(run));
+    resetCardIds();
+    setMinCardId(maxCardIdInRun(revived) + 1);
+    const fresh = [makeJoker(), makeJoker()];
+    const ids = new Set<number>();
+    const collect = (cs?: Card[]) => cs?.forEach(c => ids.add(c.id));
+    collect(revived.deck);
+    revived.round?.columns.forEach(collect);
+    collect(revived.round?.stock); collect(revived.round?.combo);
+    for (const c of fresh) expect(ids.has(c.id)).toBe(false);
+  });
+});
