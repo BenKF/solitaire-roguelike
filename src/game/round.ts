@@ -401,6 +401,7 @@ function checkOver(state: RoundState) {
 function beginAction(state: RoundState) {
   state.actionSeq += 1;
   state.triggers = [];
+  state.flash = null;
 }
 function triggered(state: RoundState, relicId: string) {
   if (!state.triggers.includes(relicId)) state.triggers.push(relicId);

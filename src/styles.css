@@ -75,7 +75,7 @@ button.secondary { background: linear-gradient(180deg, #6b4a2a, var(--wood)); co
   padding: 2px 6px; min-width: 36px; text-align: center;
 }
 .relic.bad { border-color: #a33; }
-.relic .tip-pop { pointer-events: none; }
+.relic-tip { pointer-events: none; }
 .relic .counter {
   position: absolute; bottom: -5px; right: -5px;
   background: #123c8a; color: #fff; border-radius: 999px;
@@ -84,14 +84,12 @@ button.secondary { background: linear-gradient(180deg, #6b4a2a, var(--wood)); co
 .relic.spent { filter: grayscale(1); opacity: .45; }
 /* shared popover */
 .tip-pop {
-  position: absolute; transform: translateX(-50%);
+  position: fixed;
   background: #221505; border: 1px solid var(--gold); border-radius: 8px;
   padding: 8px 10px; width: 190px; font-size: 13px; z-index: 60; color: #f3e9c8;
   box-shadow: 0 4px 14px #000a;
 }
-.relic-tip { transform: translateX(-50%); }
-.map-pop { transform: translate(-50%, -115%); text-align: center; }
-.map-pop.below { transform: translate(-50%, 18%); }
+.map-pop { text-align: center; pointer-events: auto; }
 
 .hud .spacer { flex: 1; }
 
@@ -148,7 +146,6 @@ button.secondary { background: linear-gradient(180deg, #6b4a2a, var(--wood)); co
   font-size: calc(var(--card-w) * 0.18);
   background: #123c8a; color: #fff; border-radius: 6px; padding: 1px 5px;
 }
-.card .badge .tip-pop { left: 0; transform: none; width: 150px; bottom: 110%; }
 .card.joker-card { background: linear-gradient(160deg, #fdf6e3, #e6d7ff); }
 .card.mega { box-shadow: 0 0 10px #ffe870aa, inset 0 0 8px #b28dff55; }
 
@@ -165,6 +162,14 @@ button.secondary { background: linear-gradient(180deg, #6b4a2a, var(--wood)); co
 .door:hover { transform: scale(1.12); }
 
 /* ---------- Round extras ---------- */
+.round-area { position: relative; }
+.flash-toast {
+  position: absolute; top: -4px; left: 50%; transform: translateX(-50%);
+  z-index: 40; pointer-events: none; white-space: nowrap;
+  animation: toastOut .45s ease 2.3s forwards;
+}
+@keyframes toastOut { to { opacity: 0; transform: translate(-50%, -10px); } }
+.phase-label { display: block; font-size: 11px; opacity: .85; color: #ffd76a; }
 .phase-banner {
   text-align: center; background: #7a2a12cc; color: #ffe870;
   border: 1px solid var(--gold); border-radius: 8px;
@@ -318,3 +323,46 @@ button.secondary { background: linear-gradient(180deg, #6b4a2a, var(--wood)); co
   .hud-compact { display: inline; }
   .hearts .hud-compact { display: inline-flex; align-items: center; gap: 1px; }
 }
+
+/* Q18: consistent hover lift + press state for interactive elements */
+button, .shop-item, .relic, .map-node, .column .card, .suit-cards .card,
+.pack-cards .card, .pile, .door, .deck-btn {
+  transition: transform .12s ease, filter .12s ease, box-shadow .12s ease;
+}
+@media (hover: hover) {
+  button:not(:disabled):hover,
+  .shop-item:not(.sold):hover,
+  .relic:hover,
+  .map-node.reachable:hover,
+  .suit-cards .card.playable:hover,
+  .removable-wrap .card:hover,
+  .pack-cards .card:hover,
+  .deck-grid .card.removable:hover,
+  .pile:hover,
+  .door:hover {
+    filter: brightness(1.12);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px #0009;
+  }
+  .column .card.playable:hover { filter: brightness(1.15); transform: translateY(-3px); }
+}
+button:not(:disabled):active,
+.shop-item:not(.sold):active,
+.relic:active,
+.map-node.reachable:active,
+.card.playable:active,
+.suit-cards .card:active,
+.pack-cards .card:active,
+.pile:active,
+.door:active {
+  transform: scale(.97);
+}
+
+/* Q19: dark felt/wood tray buttons so Noto icons read clearly */
+.tray-btn {
+  background: linear-gradient(180deg, #1a2b1f, #0f1a13);
+  border: 2px solid var(--gold);
+  color: #f3e9c8;
+  text-shadow: none;
+}
+.tray-btn:disabled { background: linear-gradient(180deg, #1a2b1f, #0f1a13); }

@@ -20,6 +20,10 @@ Status: **Approved** (planned) · **Done** · **Dropped**. IDs are stable; don't
 | Q13 | Card info popup (points + modifier description) before picking everywhere; Select/Deselect staging for multi-pick | Done |
 | Q14 | Unique consumable icons (part of Q9 assignments) | Done |
 | Q15 | Screenshot script updated for popup flows + new shots | Done |
+| Q16 | Relic/map/card tips invisible (clipped by overflow) — portal-based Tip with fixed positioning, viewport clamp + flip | Done |
+| Q17 | Transient flashes become fading toasts (~2.5s, keyed on actionSeq); Dealer phase shown persistently | Done |
+| Q18 | Hover lift/brightness + :active press on all interactive elements (hover-capable only) | Done |
+| Q19 | Consumable tray buttons restyled dark + gold border for icon legibility | Done |
 
 ## Relics (R)
 | ID | Name | Effect | Rarity | Status |

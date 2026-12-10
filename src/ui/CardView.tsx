@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Card } from '../game/types';
 import { SUIT_SYMBOL, rankLabel, isRed, MODIFIER_INFO } from '../game/types';
 import { Tip } from './Tip';
@@ -18,6 +18,7 @@ interface Props {
 
 export function CardView({ card, faceDown, disabled, playable, active, size = 'normal', onClick, style, modTip }: Props) {
   const [tipOpen, setTipOpen] = useState(false);
+  const badgeRef = useRef<HTMLDivElement>(null);
   if (faceDown || !card) {
     return <div className={`card back ${size === 'combo' ? 'combo-card' : size === 'small' ? 'small' : ''}`} style={style} />;
   }
@@ -40,12 +41,13 @@ export function CardView({ card, faceDown, disabled, playable, active, size = 'n
       <div className="corner br"><span>{rankLabel(card)}</span>{card.suit !== 'joker' && <span>{suit}</span>}</div>
       {mod && (
         <div
+          ref={badgeRef}
           className="badge"
           onClick={modTip ? (e) => { e.stopPropagation(); setTipOpen(o => !o); } : undefined}
         >
           {mod.badge}
           {modTip && (
-            <Tip open={tipOpen} x="50%" y="110%" className="relic-tip">
+            <Tip open={tipOpen} anchor={badgeRef.current} className="relic-tip">
               {mod.desc}
             </Tip>
           )}

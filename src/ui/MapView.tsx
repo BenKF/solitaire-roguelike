@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ActMap, MapNode } from '../game/map';
 import { findNode, reachableNodes, bossById } from '../game/map';
 import type { IconName } from '../game/icons';
@@ -36,6 +36,7 @@ export function MapView({ map, visited, dispatch }: { map: ActMap; visited: stri
   const H = TOP * 2 + (map.floors.length - 1) * ROW_H;
   const [pop, setPop] = useState<{ id: string; pinned: boolean } | null>(null);
   const [wiggling, setWiggling] = useState<string | null>(null);
+  const nodeEls = useRef<Record<string, HTMLElement>>({});
   useOutsideClose(pop !== null, '.map-node, .tip-pop', () => setPop(null));
 
   const popNode = pop ? findNode(map, pop.id) : null;
@@ -82,6 +83,7 @@ export function MapView({ map, visited, dispatch }: { map: ActMap; visited: stri
               key={n.id}
               className={cls}
               data-node-id={n.id}
+              ref={el => { if (el) nodeEls.current[n.id] = el; }}
               style={{ left: `${(p.x / W) * 100}%`, top: `${(p.y / H) * 100}%`, position: 'absolute' }}
               onMouseEnter={() => { if (canHover() && !pop?.pinned) setPop({ id: n.id, pinned: false }); }}
               onMouseLeave={() => { if (canHover() && pop && !pop.pinned && pop.id === n.id) setPop(null); }}
@@ -94,19 +96,12 @@ export function MapView({ map, visited, dispatch }: { map: ActMap; visited: stri
           );
         })}
         {popNode && (() => {
-          const p = nodePos(map, popNode);
           const boss = popNode.bossId ? bossById(popNode.bossId) : null;
           const isReach = reachable.has(popNode.id);
           const isVisited = visitedSet.has(popNode.id);
           const isBossNode = popNode.type === 'boss' || popNode.type === 'miniboss';
-          const px = Math.min(75, Math.max(25, (p.x / W) * 100));
           return (
-            <Tip
-              open
-              className={`map-pop ${popNode.floor === 0 ? 'below' : ''}`}
-              x={`${px}%`}
-              y={`${(p.y / H) * 100}%`}
-            >
+            <Tip open anchor={nodeEls.current[popNode.id] ?? null} className="map-pop">
               {isBossNode && <div className="pop-label">{NODE_LABEL[popNode.type]}</div>}
               <b>{boss ? boss.name : NODE_LABEL[popNode.type]}</b>
               <div style={{ fontSize: 13 }}>

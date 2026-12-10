@@ -7,7 +7,8 @@ import { Tip, useOutsideClose, useTipState, canHover } from './Tip';
 
 export function RelicBar({ run }: { run: RunState }) {
   const tip = useTipState();
-  useOutsideClose(tip.openId !== null, '.relic', tip.close);
+  useOutsideClose(tip.openId !== null, '.relic, .tip-pop', tip.close);
+  const relicRefs = useRef<Record<string, HTMLDivElement>>({});
   const triggers = run.round?.triggers ?? [];
   const seq = run.round?.actionSeq ?? 0;
   const [wiggling, setWiggling] = useState<string | null>(null);
@@ -47,6 +48,7 @@ export function RelicBar({ run }: { run: RunState }) {
           <div
             key={id}
             className={`relic ${r.rarity === 'bad' ? 'bad' : ''} ${st?.spent ? 'spent' : ''} ${wiggling === id ? 'icon-wiggle' : ''}`}
+            ref={el => { if (el) relicRefs.current[id] = el; }}
             onClick={() => tip.toggle(id)}
             onPointerDown={() => setWiggling(id)}
             onAnimationEnd={() => setWiggling(w => (w === id ? null : w))}
@@ -59,7 +61,7 @@ export function RelicBar({ run }: { run: RunState }) {
                 <span className={pulsing[id] ? 'counter-pulse' : ''} key={`p${pulsing[id] ?? 0}`}>{st.counter}</span>
               </span>
             )}
-            <Tip open={tip.openId === id} x="50%" y="110%" className="relic-tip">
+            <Tip open={tip.openId === id} anchor={relicRefs.current[id] ?? null} className="relic-tip">
               <b>{r.name}</b><br />{r.description}
             </Tip>
           </div>

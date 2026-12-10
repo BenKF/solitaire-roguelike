@@ -38,14 +38,19 @@ export function RoundView({ round, consumables = [], dispatch }: {
 
   return (
     <div className="round-area">
-      {round.flash && <div className="phase-banner" key={round.flash}>{round.flash}</div>}
+      {round.flash && <div className="flash-toast" key={round.actionSeq}>{round.flash}</div>}
       <div className="scorebar">
         <span>
           Points {bd.points} × Mult {bd.mult} ={' '}
           <b className="score-pop" key={pop}>{bd.score}</b>
           {bd.tags.length > 0 && <span className="score-tags">{bd.tags.join(' · ')}</span>}
         </span>
-        <span>Round <b>{round.roundScore}</b>{rules.practice ? '' : ` / ${rules.targetScore}`}</span>
+        <span>
+          Round <b>{round.roundScore}</b>{rules.practice ? '' : ` / ${rules.targetScore}`}
+          {rules.phaseTwists && (
+            <span className="phase-label">Phase {round.phaseIndex + 1}/{rules.phaseTwists.length}: {rules.phaseTwists[round.phaseIndex]}</span>
+          )}
+        </span>
       </div>
 
       <div className="columns">
